@@ -442,8 +442,8 @@ target_compile_definitions(${PROJECT_NAME}_platform
 # ====================================================
 set(MMDVMHOST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/MMDVMHost")
 file(GLOB MMDVMHOST_SOURCES CONFIGURE_DEPENDS "${MMDVMHOST_DIR}/*.cpp")
-# Only DMR and P25 are built (Defines.h): leave out the other modes' sources.
-list(FILTER MMDVMHOST_SOURCES EXCLUDE REGEX "/(DStar|YSF|NXDN|POCSAG|FM|AX25)[^/]*\\.cpp$")
+# Only DMR, P25 and POCSAG are built (Defines.h): leave out the other modes' sources.
+list(FILTER MMDVMHOST_SOURCES EXCLUDE REGEX "/(DStar|YSF|NXDN|FM|AX25)[^/]*\\.cpp$")
 add_library(mmdvmhost STATIC ${MMDVMHOST_SOURCES})
 target_include_directories(mmdvmhost
     PUBLIC
@@ -474,11 +474,24 @@ if(UNIX)
     target_link_libraries(p25gateway PUBLIC pthread)
 endif()
 
+# DAPNETGateway (G4KLX) for POCSAG pages from DAPNET, the same way (cardspot_dapnet_rename.h, dapgw_ prefix).
+set(DAPNETGATEWAY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/DAPNETGateway")
+file(GLOB DAPNETGATEWAY_SOURCES CONFIGURE_DEPENDS "${DAPNETGATEWAY_DIR}/*.cpp")
+add_library(dapnetgateway STATIC ${DAPNETGATEWAY_SOURCES})
+target_include_directories(dapnetgateway PRIVATE "${DAPNETGATEWAY_DIR}" ${PLATFORM_INCLUDE_DIR})
+target_compile_definitions(dapnetgateway PRIVATE CARDSPOT_EMBEDDED)
+target_compile_options(dapnetgateway PRIVATE -include "${DAPNETGATEWAY_DIR}/cardspot_dapnet_rename.h" -Wno-psabi -w)
+target_link_libraries(dapnetgateway PUBLIC nlohmann_json::nlohmann_json ${PLATFORM_LIBS})
+if(UNIX)
+    target_link_libraries(dapnetgateway PUBLIC pthread)
+endif()
+
 target_link_libraries(${PROJECT_NAME}_platform
     PUBLIC
         lvgl
         mmdvmhost
         p25gateway
+        dapnetgateway
 )
 if(NOT USE_DESKTOP OR UNIX)
     target_link_libraries(${PROJECT_NAME}_platform PRIVATE ${CMAKE_DL_LIBS})

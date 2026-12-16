@@ -17,7 +17,7 @@ namespace {
 constexpr const char* kTitles[SettingsForm::RowCount] = {
     "Callsign", "DMR ID", "ESSID", "RX freq", "TX freq", "Mode", "Colour code", "Network",
     "Server", "Port", "Password", "Options", "Modem", "RX offset", "TX offset", "TX level",
-    "DMR", "P25", "P25 NAC", "P25 talkgroup",
+    "DMR", "P25", "P25 NAC", "P25 talkgroup", "POCSAG", "POCSAG freq", "DAPNET key",
 };
 
 constexpr unsigned int kMinHz = 100000000U;    // 100 MHz
@@ -111,6 +111,11 @@ std::vector<int> SettingsForm::rows() const {
         list.push_back(P25Nac);
         list.push_back(P25Talkgroup);
     }
+    list.push_back(PocsagEnabled);
+    if (s.pocsag_enabled) {
+        list.push_back(PocsagFrequency);
+        list.push_back(DapnetKey);
+    }
     for (int row : {Modem, RxOffset, TxOffset, TxLevel}) list.push_back(row);
     return list;
 }
@@ -142,6 +147,8 @@ bool SettingsForm::is_text_row(int row) const {
         case TxOffset:
         case P25Nac:
         case P25Talkgroup:
+        case PocsagFrequency:
+        case DapnetKey:
             return true;
         default:
             return false;
@@ -216,6 +223,15 @@ bool SettingsForm::adjust(int direction) {
         case P25Enabled:
             s.p25_enabled = !s.p25_enabled;
             break;
+        case PocsagEnabled:
+            s.pocsag_enabled = !s.pocsag_enabled;
+            break;
+        case PocsagFrequency: {
+            const long long hz = static_cast<long long>(s.pocsag_frequency_hz) + direction * static_cast<long long>(kFrequencyStepHz);
+            if (hz < kMinHz || hz > kMaxHz) return false;
+            s.pocsag_frequency_hz = static_cast<unsigned int>(hz);
+            break;
+        }
         default:
             return false;
     }
@@ -250,6 +266,11 @@ std::string SettingsForm::raw_value(int row) const {
             return text;
         }
         case P25Talkgroup: return s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : std::string();
+        case PocsagFrequency: {
+            char f[8];
+            std::snprintf(f, sizeof(f), "%04u", (s.pocsag_frequency_hz % 1000000U) / 100U);
+            return std::to_string(s.pocsag_frequency_hz / 1000000U) + "." + f;
+        }
         default: return {};
     }
 }
@@ -258,7 +279,7 @@ bool SettingsForm::begin_edit() {
     if (editing_ || !is_text_row(selected_)) return false;
     editing_ = true;
     // A password is typed afresh rather than shown.
-    buffer_ = selected_ == Password ? std::string() : raw_value(selected_);
+    buffer_ = (selected_ == Password || selected_ == DapnetKey) ? std::string() : raw_value(selected_);
     return true;
 }
 
@@ -284,6 +305,7 @@ void SettingsForm::type(char c) {
             break;
         case RxFrequency:
         case TxFrequency:
+        case PocsagFrequency:
             if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') buffer_ += c;
             break;
         case RxOffset:
@@ -367,6 +389,19 @@ std::string SettingsForm::commit_edit() {
             if (text.empty()) return "NAC is 3 hex digits, e.g. 293";
             s.p25_nac = static_cast<int>(std::strtol(text.c_str(), nullptr, 16)) & 0xFFF;
             break;
+        case PocsagFrequency: {
+            const unsigned int hz = parse_mhz(text);
+            if (hz == 0U) return "Type MHz, e.g. 439.9875";
+            s.pocsag_frequency_hz = hz;
+            break;
+        }
+        case DapnetKey:
+            if (text.empty()) {   // nothing typed: keep the old one
+                cancel_edit();
+                return {};
+            }
+            s.dapnet_auth_key = text;
+            break;
         case P25Talkgroup: {
             const unsigned long tg = text.empty() ? 0UL : std::strtoul(text.c_str(), nullptr, 10);
             if (tg > 65535UL) return "P25 talkgroups go up to 65535";
@@ -395,7 +430,7 @@ const char* SettingsForm::title(int row) const {
 
 std::string SettingsForm::value(int row) const {
     if (editing_ && row == selected_) {
-        return (row == Password ? std::string(buffer_.size(), '*') : buffer_) + "_";
+        return ((row == Password || row == DapnetKey) ? std::string(buffer_.size(), '*') : buffer_) + "_";
     }
     const auto& s = settings_;
     switch (row) {
@@ -434,6 +469,9 @@ std::string SettingsForm::value(int row) const {
             return text;
         }
         case P25Talkgroup: return s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : "None (link from radio)";
+        case PocsagEnabled: return s.pocsag_enabled ? "On" : "Off";
+        case PocsagFrequency: return format_mhz(s.pocsag_frequency_hz);
+        case DapnetKey: return s.dapnet_auth_key.empty() ? "not set" : "******";
         default: return {};
     }
 }
@@ -442,7 +480,7 @@ const char* SettingsForm::hint() const {
     if (editing_) return "Type   ENTER save   ESC cancel";
     if (is_text_row(selected_)) {
         const bool steps = selected_ == RxFrequency || selected_ == TxFrequency || selected_ == RxOffset
-                        || selected_ == TxOffset;
+                        || selected_ == TxOffset || selected_ == PocsagFrequency;
         return steps ? "F/X row   Z/C step   ENTER type   ESC done" : "F/X row   ENTER edit   ESC done";
     }
     return "F/X row   Z/C change   ESC done";

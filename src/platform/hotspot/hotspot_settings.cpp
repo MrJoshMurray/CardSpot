@@ -110,6 +110,11 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
         else if (key == "p25_enabled") s.p25_enabled = value == "1";
         else if (key == "p25_nac") s.p25_nac = static_cast<int>(std::strtol(value.c_str(), nullptr, 16)) & 0xFFF;
         else if (key == "p25_talkgroup") s.p25_talkgroup = static_cast<uint32_t>(to_number(value, s.p25_talkgroup));
+        else if (key == "pocsag_enabled") s.pocsag_enabled = value == "1";
+        else if (key == "pocsag_frequency_hz") s.pocsag_frequency_hz = static_cast<uint32_t>(to_number(value, s.pocsag_frequency_hz));
+        else if (key == "dapnet_auth_key") s.dapnet_auth_key = value;
+        else if (key == "dapnet_server") s.dapnet_server = value.empty() ? s.dapnet_server : value;
+        else if (key == "dapnet_port") s.dapnet_port = static_cast<uint16_t>(to_number(value, s.dapnet_port));
     }
     return true;
 }
@@ -136,17 +141,24 @@ bool save_settings(const std::string& path, const Settings& s, std::string& erro
         << "dmr_enabled=" << (s.dmr_enabled ? 1 : 0) << '\n'
         << "p25_enabled=" << (s.p25_enabled ? 1 : 0) << '\n'
         << "p25_nac=" << hex3(s.p25_nac) << '\n'
-        << "p25_talkgroup=" << s.p25_talkgroup << '\n';
+        << "p25_talkgroup=" << s.p25_talkgroup << '\n'
+        << "pocsag_enabled=" << (s.pocsag_enabled ? 1 : 0) << '\n'
+        << "pocsag_frequency_hz=" << s.pocsag_frequency_hz << '\n'
+        << "dapnet_auth_key=" << s.dapnet_auth_key << '\n'
+        << "dapnet_server=" << s.dapnet_server << '\n'
+        << "dapnet_port=" << s.dapnet_port << '\n';
     return write_file(path, out.str(), error);
 }
 
 std::string validate(const Settings& s) {
-    if (!s.dmr_enabled && !s.p25_enabled) return "Turn on DMR or P25";
+    if (!s.dmr_enabled && !s.p25_enabled && !s.pocsag_enabled) return "Turn on DMR, P25 or POCSAG";
     if (s.callsign.size() < 3) return "Set your callsign";
     if (s.dmr_id < 100000 || s.dmr_id > 9999999) return "Set your DMR ID";
     if (s.dmr_enabled && s.server.empty()) return "Set the network server";
     if (s.dmr_enabled && s.password.empty()) return "Set the network password";
     if (s.p25_talkgroup > 65535) return "P25 talkgroups go up to 65535";
+    if (s.pocsag_enabled && s.dapnet_auth_key.empty()) return "Set the DAPNET auth key";
+    if (s.pocsag_enabled && s.pocsag_frequency_hz < 100000000) return "Set the POCSAG frequency";
     if (s.rx_frequency_hz < 100000000 || s.tx_frequency_hz < 100000000) return "Set the frequencies";
     if (s.duplex && s.rx_frequency_hz == s.tx_frequency_hz) return "Duplex needs split RX/TX";
     return {};
@@ -220,6 +232,13 @@ bool write_ini(const std::string& path, const Settings& s, const std::string& mo
         << "[P25 Network]\n"
         << "Enable=" << (s.p25_enabled ? 1 : 0) << '\n'
         << "LocalAddress=127.0.0.1\nLocalPort=32010\nGatewayAddress=127.0.0.1\nGatewayPort=42020\nDebug=0\n\n"
+        // POCSAG pages from DAPNET, through the DAPNETGateway the app runs
+        << "[POCSAG]\n"
+        << "Enable=" << (s.pocsag_enabled ? 1 : 0) << '\n'
+        << "Frequency=" << s.pocsag_frequency_hz << "\n\n"
+        << "[POCSAG Network]\n"
+        << "Enable=" << (s.pocsag_enabled ? 1 : 0) << '\n'
+        << "LocalAddress=127.0.0.1\nLocalPort=3800\nGatewayAddress=127.0.0.1\nGatewayPort=4800\nDebug=0\n\n"
         << "[Lock File]\nEnable=0\n\n"
         << "[Remote Control]\nEnable=0\n";
     return write_file(path, ini.str(), error);
@@ -258,6 +277,27 @@ bool write_p25_gateway_ini(const std::string& path, const Settings& s, const P25
         << "RFHangTime=120\nNetHangTime=60\nDebug=0\n\n"
         << "[GPSD]\nEnable=0\n\n"
         << "[Remote Commands]\nEnable=0\n";
+    return write_file(path, ini.str(), error);
+}
+
+bool write_dapnet_gateway_ini(const std::string& path, const Settings& s, std::string& error) {
+    // DAPNET knows transmitters by their callsign in lower case.
+    std::string callsign = s.callsign;
+    for (auto& c : callsign) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::ostringstream ini;
+    ini << "# Written by CardSpot each time POCSAG starts. Edit the settings in the app instead.\n"
+        << "[General]\n"
+        << "Callsign=" << callsign << '\n'
+        << "RptAddress=127.0.0.1\nRptPort=3800\nLocalAddress=127.0.0.1\nLocalPort=4800\nDaemon=0\n\n"
+        << "[Log]\n"
+        << "DisplayLevel=" << (std::getenv("CARDSPOT_DEBUG") ? 1 : 0) << '\n'
+        << "MQTTLevel=1\n\n"
+        << "[MQTT]\nAddress=127.0.0.1\nPort=1883\nKeepalive=60\nAuth=0\nUsername=\nPassword=\nName=cardspot-dapnet\n\n"
+        << "[DAPNET]\n"
+        << "Address=" << s.dapnet_server << '\n'
+        << "Port=" << s.dapnet_port << '\n'
+        << "AuthKey=" << s.dapnet_auth_key << '\n'
+        << "Debug=0\n";
     return write_file(path, ini.str(), error);
 }
 

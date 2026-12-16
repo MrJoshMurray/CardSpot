@@ -2,10 +2,10 @@
   "app_name": "CardSpot",
   "package_name": "cardspot",
   "version": "0.1.0",
-  "description": "DMR and P25 hotspot for Cardputer Zero: G4KLX MMDVMHost and P25Gateway with an MMDVM_HS hat over USB.",
+  "description": "DMR, P25 and POCSAG hotspot for Cardputer Zero: G4KLX MMDVMHost, P25Gateway and DAPNETGateway with an MMDVM_HS hat over USB.",
   "store": {
-    "summary": "Turn your Cardputer Zero into a DMR and P25 hotspot with an MMDVM hat.",
-    "description": "CardSpot runs G4KLX's MMDVMHost and P25Gateway inside the app. DMR links your radio to BrandMeister, TGIF or another Homebrew master; P25 links to P25 reflectors, from a list you supply. You need an MMDVM_HS hat (simplex or duplex) on an ESP32-S3-BRIDGE board, plugged into the USB port, and an amateur radio licence. The hotspot runs while the app is open and stops when you exit.\n\nSee the modem and network status at a glance, who is talking now with the talkgroup, and the last stations heard. Set your callsign, DMR ID, frequencies, DMR server and password, and P25 NAC and talkgroup from the keyboard. There is also a log page and an info page. Press H any time for a key guide.",
+    "summary": "A DMR, P25 and DAPNET paging hotspot for your Cardputer Zero.",
+    "description": "CardSpot runs G4KLX's MMDVMHost, P25Gateway and DAPNETGateway inside the app. DMR links your radio to BrandMeister, TGIF or another Homebrew master; P25 links to P25 reflectors, from a list you supply; POCSAG sends DAPNET pages as a registered transmitter. You need an MMDVM_HS hat (simplex or duplex) on an ESP32-S3-BRIDGE board, plugged into the USB port, and an amateur radio licence. The hotspot runs while the app is open and stops when you exit.\n\nSee the modem and network status at a glance, who is talking now with the talkgroup, and the last stations and pages. Set your callsign, DMR ID, frequencies, DMR server and password, P25 NAC and talkgroup, and DAPNET key from the keyboard. There is also a log page and an info page. Press H any time for a key guide.",
     "locales": {},
     "categories": [
       "Radio & Comms"

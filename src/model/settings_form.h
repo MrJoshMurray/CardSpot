@@ -39,6 +39,9 @@ public:
         P25Enabled,
         P25Nac,
         P25Talkgroup,
+        PocsagEnabled,
+        PocsagFrequency,
+        DapnetKey,
         RowCount,
     };
 

@@ -136,7 +136,7 @@ private:
     reactive::StringSubject<16> call_time_subject_;
     reactive::IntSubject call_tone_subject_;
     std::array<reactive::StringSubject<16>, kHeardRows> heard_src_subjects_;
-    std::array<reactive::StringSubject<40>, kHeardRows> heard_info_subjects_;
+    std::array<reactive::StringSubject<64>, kHeardRows> heard_info_subjects_;
     std::array<reactive::StringSubject<16>, kHeardRows> heard_when_subjects_;
     reactive::StringSubject<48> heard_empty_subject_;
 

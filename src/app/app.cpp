@@ -370,6 +370,7 @@ int Application::run() {
     hotspot::Engine::Paths paths;
     paths.ini = ini_path;
     paths.gateway_ini = (dir / "P25Gateway.ini").string();
+    paths.dapnet_ini = (dir / "DAPNETGateway.ini").string();
     paths.id_file = id_file;
     paths.p25.id_file = id_file;
     {

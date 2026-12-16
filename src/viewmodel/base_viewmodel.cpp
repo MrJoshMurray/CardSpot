@@ -97,7 +97,7 @@ BaseViewModel::BaseViewModel()
     current_page_subject_.set_min(0);
     current_page_subject_.set_max(static_cast<int32_t>(model::AppPage::Settings));
     for (int row = 0; row < kInfoRows; ++row) {
-        static constexpr const char* kTitles[kInfoRows] = {"Modem", "Firmware", "Login ID", "Server", "Network", "P25", "IP"};
+        static constexpr const char* kTitles[kInfoRows] = {"Modem", "Firmware", "Login ID", "DMR", "P25", "DAPNET", "IP"};
         info_title_subjects_[row].set(kTitles[row]);
     }
     update_status(last_status_, false);
@@ -230,10 +230,6 @@ void BaseViewModel::publish_info(const hotspot::Status& status) {
     std::string id = s.dmr_id ? std::to_string(hotspot::login_id(s)) : std::string("not set");
     if (!s.callsign.empty()) id = s.callsign + "  " + id;
     info_value_subjects_[2].set(id.c_str());
-    // The usual Homebrew port goes unsaid, so a long server name still fits.
-    const std::string server = s.port == 62031 ? s.server : s.server + ":" + std::to_string(s.port);
-    info_value_subjects_[3].set(server.c_str());
-
     const char* net = "Off";
     switch (status.net) {
         case hotspot::NetState::Connecting: net = "Connecting"; break;
@@ -242,8 +238,10 @@ void BaseViewModel::publish_info(const hotspot::Status& status) {
         case hotspot::NetState::Error: net = "Error"; break;
         default: break;
     }
-    const std::string net_text = s.dmr_enabled ? std::string(net) + "  (" + s.network + ")" : std::string("DMR is off");
-    info_value_subjects_[4].set(net_text.c_str());
+    // The usual Homebrew port goes unsaid, so a long server name still fits.
+    const std::string server = s.port == 62031 ? s.server : s.server + ":" + std::to_string(s.port);
+    const std::string dmr = s.dmr_enabled ? std::string(net) + "  " + server : std::string("Off");
+    info_value_subjects_[3].set(dmr.c_str());
     std::string p25 = "Off";
     if (s.p25_enabled) {
         p25 = !status.p25_running ? std::string("Gateway not running")
@@ -253,7 +251,14 @@ void BaseViewModel::publish_info(const hotspot::Status& status) {
         std::snprintf(nac, sizeof(nac), "  NAC %03X", s.p25_nac & 0xFFF);
         p25 += nac;
     }
-    info_value_subjects_[5].set(p25.c_str());
+    info_value_subjects_[4].set(p25.c_str());
+    std::string dapnet = "Off";
+    if (s.pocsag_enabled) {
+        dapnet = !status.dapnet_running ? std::string("Gateway not running")
+                                        : (status.dapnet_link.empty() ? std::string("Connecting") : status.dapnet_link);
+        dapnet += "  " + model::format_mhz(s.pocsag_frequency_hz) + "  " + std::to_string(status.pages_sent) + " sent";
+    }
+    info_value_subjects_[5].set(dapnet.c_str());
     const std::string ip = first_ipv4();
     info_value_subjects_[6].set(ip.empty() ? "No network" : ip.c_str());
 }
@@ -273,7 +278,8 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
     }
     if (!s.dmr_enabled) {
         // P25 only: the light shows the P25 gateway.
-        net_dot_subject_.set(!running ? kGrey : status.p25_running ? kGreen : kAmber);
+        const bool up = (!s.p25_enabled || status.p25_running) && (!s.pocsag_enabled || status.dapnet_link == "Logged in");
+        net_dot_subject_.set(!running ? kGrey : up ? kGreen : kAmber);
     } else switch (status.net) {
         case hotspot::NetState::Connected: net_dot_subject_.set(kGreen); break;
         case hotspot::NetState::Connecting: net_dot_subject_.set(kAmber); break;
@@ -282,8 +288,8 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         default: net_dot_subject_.set(kGrey); break;
     }
     char slot_text[48];
-    std::snprintf(slot_text, sizeof(slot_text), "%s%s  %s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
-                  s.duplex ? "Duplex" : "Simplex");
+    std::snprintf(slot_text, sizeof(slot_text), "%s%s%s %s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
+                  s.pocsag_enabled ? "POC " : "", s.duplex ? "Duplex" : "Simplex");
     slot_chip_subject_.set(slot_text);
 
     // The call panel: a call in progress, or what the hotspot is doing.
@@ -294,7 +300,8 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
     int link = 0;
     const bool dmr_ready = !s.dmr_enabled || status.net == hotspot::NetState::Connected;
     const bool p25_ready = !s.p25_enabled || status.p25_running;
-    if (status.modem == hotspot::ModemState::Ready && dmr_ready && p25_ready) link = 1;
+    const bool dapnet_ready = !s.pocsag_enabled || status.dapnet_link == "Logged in";
+    if (status.modem == hotspot::ModemState::Ready && dmr_ready && p25_ready && dapnet_ready) link = 1;
 
     if (active_slot >= 0) {
         const auto& call = status.calls[active_slot];
@@ -341,6 +348,14 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
     for (int row = 0; row < kHeardRows; ++row) {
         if (row < static_cast<int>(status.heard.size())) {
             const auto& call = status.heard[static_cast<size_t>(row)];
+            if (call.page) {
+                // A page sent from DAPNET: its RIC, and the message (or the RIC again for a tone-only page).
+                heard_src_subjects_[row].set("Page");
+                const std::string info = call.text.empty() ? "RIC " + std::to_string(call.dst_id) : call.text;
+                heard_info_subjects_[row].set(info.c_str());
+                heard_when_subjects_[row].set(ago_text(call.ended).c_str());
+                continue;
+            }
             heard_src_subjects_[row].set(call.src.c_str());
             char info[40];
             std::snprintf(info, sizeof(info), "%s  %.0fs%s%s", destination(call).c_str(), call.duration_s,

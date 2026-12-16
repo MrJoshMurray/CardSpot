@@ -20,9 +20,10 @@
 #define	Defines_H
 
 // Define the wanted modes to compile into the host here
-// CardSpot (Cardputer Zero): DMR and P25.
+// CardSpot (Cardputer Zero): DMR, P25 and POCSAG.
 #define	USE_DMR
 #define	USE_P25
+#define	USE_POCSAG
 
 const unsigned char MODE_IDLE    = 0U;
 const unsigned char MODE_DSTAR   = 1U;

@@ -1,13 +1,14 @@
 # CardSpot
 
-A DMR and P25 hotspot for the **Cardputer Zero**. It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host)
-and [P25Gateway](https://github.com/g4klx/P25Clients) inside the app. DMR logs straight in to a DMR master (BrandMeister,
-TGIF, or any Homebrew server); P25 links to P25 reflectors. It works over WiFi or Ethernet. The modem is
+A DMR, P25 and POCSAG hotspot for the **Cardputer Zero**. It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host),
+[P25Gateway](https://github.com/g4klx/P25Clients) and [DAPNETGateway](https://github.com/g4klx/DAPNETGateway) inside the
+app. DMR logs straight in to a DMR master (BrandMeister, TGIF, or any Homebrew server); P25 links to P25 reflectors;
+POCSAG transmits pages from [DAPNET](https://hampager.de). It works over WiFi or Ethernet. The modem is
 an MMDVM_HS hat on an [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE) board, plugged into one of
 the Cardputer's USB ports. You need an amateur radio licence to transmit.
 
-The hotspot runs while the app is open and stops when you exit. DMR and P25 can be on together; the hat switches to
-whichever mode is in use.
+The hotspot runs while the app is open and stops when you exit. Any of the modes can be on together; the hat switches to
+whichever one is in use, and to the POCSAG frequency to send a page.
 
 ![Status](screenshot/cardspot-status.png) ![Settings](screenshot/cardspot-settings.png)
 
@@ -52,6 +53,19 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | DMR, P25 | Each mode on or off. A mode's own rows are hidden while it is off. |
 | P25 NAC | 3 hex digits (293 by default); your radio's must match. |
 | P25 talkgroup | A reflector to stay linked to. None: transmit on a talkgroup from your radio and the gateway links to it. |
+| POCSAG | On or off. |
+| POCSAG freq | The paging frequency, 439.9875 MHz by default (DAPNET's in Europe). |
+| DAPNET key | The auth key of your transmitter on DAPNET. Shown as stars. |
+
+## POCSAG and DAPNET
+
+CardSpot sends pages for [DAPNET](https://hampager.de) as a transmitter. Register the hotspot as a transmitter on
+DAPNET under your callsign, then put the auth key DAPNET gives you in Settings. DAPNET sends the pages and the time
+slots the hotspot may use; the hat sends each page on the POCSAG frequency and goes back to listening. Check that your
+licence allows paging transmissions on that frequency.
+
+Sent pages appear in the last-heard list as **Page** with their text, and the Info page shows whether the gateway is
+logged in and how many pages it has sent.
 
 ## P25 reflectors
 
@@ -74,7 +88,9 @@ starts. A `DMRIds.dat` placed there replaces the copy that ships with the app (u
 their log lines and JSON events come straight back into the app instead of going to an MQTT broker. Every class in
 P25Gateway gets a `p25gw_` prefix at compile time, so its `CConf`, `CLog` and so on cannot clash with MMDVMHost's.
 [MMDVMHost changes](third_party/MMDVMHost/README-CardSpot.md) and
-[P25Gateway changes](third_party/P25Gateway/README-CardSpot.md) list every edit made to upstream files.
+[P25Gateway changes](third_party/P25Gateway/README-CardSpot.md) and
+[DAPNETGateway changes](third_party/DAPNETGateway/README-CardSpot.md) list every edit made to upstream files.
+DAPNETGateway (`dapgw_`) is built the same way as P25Gateway.
 
 The package installs a udev rule so the app can open the bridge (and other MMDVM USB modems) without root.
 
@@ -102,7 +118,8 @@ cmake --workflow --preset cp0-cross-package
 
 `tools/test/` has a fake MMDVM modem on a pseudo-terminal, a fake DMR master on 127.0.0.1 that accepts any login and
 sends two calls, and a fake P25 reflector (`fake_p25_reflector.py`, 127.0.0.1:41000) that answers the gateway's polls
-and sends one call:
+and sends one call, and a fake DAPNET core (`fake_dapnet.py`, 127.0.0.1:43434) that accepts any login and sends one
+page:
 
 ```sh
 python3 tools/test/fake_modem.py /tmp/fakemodem &
@@ -113,12 +130,13 @@ gcc -shared -fPIC tools/test/ioctl_shim.c -o /tmp/ioctl_shim.so -ldl   # a pty h
 
 Then set Modem to `/tmp/fakemodem` and Server to `127.0.0.1` (in `~/.config/cardspot/settings.conf`) and run the
 simulator with `LD_PRELOAD=/tmp/ioctl_shim.so`. For P25, run `python3 tools/test/fake_p25_reflector.py &`, add
-`10200 127.0.0.1 41000` to `P25HostsPrivate.txt` and set the P25 talkgroup to 10200.
+`10200 127.0.0.1 41000` to `P25HostsPrivate.txt` and set the P25 talkgroup to 10200. For POCSAG, run
+`python3 tools/test/fake_dapnet.py &` and set `dapnet_server=127.0.0.1` in `settings.conf`.
 
 ## Licence
 
 GPL-2.0-or-later, because MMDVMHost is GPL (see `LICENSE`). The app's frame (screens, input, packaging) started from
 M5Stack's CardputerZero template, which is MIT (`LICENSE-TEMPLATE-MIT`).
 
-MMDVMHost and P25Gateway are by Jonathan Naylor G4KLX and others. The direct master login (`DMRDirectNetwork`) is
+MMDVMHost, P25Gateway and DAPNETGateway are by Jonathan Naylor G4KLX and others. The direct master login (`DMRDirectNetwork`) is
 Matthew's. The P25 voice prompts are from P25Clients.

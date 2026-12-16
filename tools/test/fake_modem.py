@@ -27,7 +27,7 @@ while True:
             desc = b"FakeHS_Hat-v1.0 (test)"
             send([0xE0, 4 + len(desc), 0x00, 0x01]); send(desc)
         elif cmd == 0x01:
-            send([0xE0, 12, 0x01, 0x02, mode, 0x00, 10, 10, 10, 10, 10, 10])
+            send([0xE0, 13, 0x01, 0x02, mode, 0x00, 10, 10, 10, 10, 10, 10, 10])
         elif cmd == 0x03:
             mode = frame[3]; send([0xE0, 4, 0x70, cmd])
         else:

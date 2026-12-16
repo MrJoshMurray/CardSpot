@@ -29,13 +29,18 @@ int p25gw_main(int argc, char** argv);
 void P25GatewayRequestStop();
 void P25GatewayResetStop();
 
+// In third_party/DAPNETGateway (main() is renamed dapgw_main()).
+int dapgw_main(int argc, char** argv);
+void DAPNETGatewayRequestStop();
+void DAPNETGatewayResetStop();
+
 namespace {
 
 // What the DMR network factory below needs from the settings of the run in progress.
 std::mutex g_network_mutex;
 hotspot::Settings g_network_settings;
 
-// The engine P25Gateway reports to (one at a time).
+// The engine the gateways report to (one at a time).
 std::atomic<hotspot::Engine*> g_gateway_engine{nullptr};
 
 bool contains(const std::string& text, const char* part) {
@@ -66,7 +71,7 @@ CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string& address, unsigned shor
 void CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text) {
     hotspot::Engine* engine = g_gateway_engine;
     if (engine && gateway && topic && text) {
-        engine->post((std::string("gw:") + topic).c_str(), text);
+        engine->post((std::string("gw:") + gateway + ":" + topic).c_str(), text);
     }
 }
 
@@ -100,6 +105,8 @@ void Engine::start(const Settings& settings, const Paths& paths) {
     status_.p25_running = false;
     status_.p25_link.clear();
     status_.p25_reflectors = -1;
+    status_.dapnet_running = false;
+    status_.dapnet_link.clear();
     status_.modem = ModemState::Unknown;
     status_.net = NetState::Off;
     status_.mode = "idle";
@@ -130,9 +137,20 @@ void Engine::start(const Settings& settings, const Paths& paths) {
     MMDVMHostSetEventSink(&Engine::event_sink, this);
     status_.engine = EngineState::Starting;
     ++status_.revision;
+    g_gateway_engine = this;
     if (settings.p25_enabled) {
-        g_gateway_engine = this;
-        gateway_thread_ = std::thread(&Engine::run_gateway, this, settings, paths);
+        gateway_threads_.emplace_back(&Engine::run_gateway, this,
+            Gateway{"P25", &p25gw_main, &P25GatewayResetStop, paths.gateway_ini,
+                    [settings, paths](std::string& error) {
+                        return write_p25_gateway_ini(paths.gateway_ini, settings, paths.p25, error);
+                    }});
+    }
+    if (settings.pocsag_enabled) {
+        gateway_threads_.emplace_back(&Engine::run_gateway, this,
+            Gateway{"DAPNET", &dapgw_main, &DAPNETGatewayResetStop, paths.dapnet_ini,
+                    [settings, paths](std::string& error) {
+                        return write_dapnet_gateway_ini(paths.dapnet_ini, settings, error);
+                    }});
     }
     thread_ = std::thread(&Engine::run_thread, this, settings, paths);
 }
@@ -144,12 +162,14 @@ void Engine::stop() {
     stop_ = true;
     MMDVMHostRequestStop();
     P25GatewayRequestStop();
+    DAPNETGatewayRequestStop();
     if (thread_.joinable()) {
         thread_.join();
     }
-    if (gateway_thread_.joinable()) {
-        gateway_thread_.join();
+    for (auto& thread : gateway_threads_) {
+        if (thread.joinable()) thread.join();
     }
+    gateway_threads_.clear();
     MMDVMHostSetEventSink(nullptr, nullptr);
     g_gateway_engine = nullptr;
     poll();
@@ -160,6 +180,7 @@ void Engine::stop() {
     status_.active = {};
     status_.mode = "idle";
     status_.p25_running = false;
+    status_.dapnet_running = false;
     ++status_.revision;
 }
 
@@ -170,22 +191,23 @@ bool Engine::wait_or_stop(int milliseconds) {
     return stop_;
 }
 
-void Engine::run_gateway(Settings settings, Paths paths) {
+void Engine::run_gateway(Gateway gateway) {
+    const std::string name = gateway.name;
     while (!stop_) {
         std::string error;
-        if (!write_p25_gateway_ini(paths.gateway_ini, settings, paths.p25, error)) {
-            post("app", "problem:P25 gateway: " + error);
+        if (!gateway.write_ini(error)) {
+            post("app", "problem:" + name + " gateway: " + error);
             if (wait_or_stop(5000)) break;
             continue;
         }
-        P25GatewayResetStop();
+        gateway.reset_stop();
         if (stop_) break;
-        post("app", "p25gw:up");
-        char name[] = "P25Gateway";
-        std::string ini = paths.gateway_ini;
-        char* argv[] = {name, ini.data(), nullptr};
-        p25gw_main(2, argv);
-        post("app", "p25gw:down");
+        post("app", "gw-up:" + name);
+        std::string program = name + "Gateway";
+        std::string ini = gateway.ini;
+        char* argv[] = {program.data(), ini.data(), nullptr};
+        gateway.main(2, argv);
+        post("app", "gw-down:" + name);
         if (wait_or_stop(5000)) break;
     }
 }
@@ -297,10 +319,13 @@ void Engine::apply(const Message& message) {
         apply_json(message.text);
     } else if (message.topic == "app") {
         apply_app(message.text);
-    } else if (message.topic == "gw:log") {
-        apply_gateway_log(message.text);
-    } else if (message.topic == "gw:json") {
-        apply_gateway_json(message.text);
+    } else if (message.topic.rfind("gw:", 0) == 0) {
+        // "gw:<gateway>:<topic>"
+        const auto colon = message.topic.find(':', 3);
+        const std::string gateway = message.topic.substr(3, colon - 3);
+        const std::string topic = colon == std::string::npos ? std::string() : message.topic.substr(colon + 1);
+        if (topic == "log") apply_gateway_log(gateway, message.text);
+        else if (topic == "json") apply_gateway_json(gateway, message.text);
     }
 }
 
@@ -320,11 +345,17 @@ void Engine::apply_app(const std::string& text) {
         status_.net = NetState::Off;
         status_.active = {};
         if (status_.problem.empty()) status_.problem = "Host stopped: retrying";
-    } else if (text == "p25gw:up") {
+    } else if (text == "gw-up:P25") {
         status_.p25_running = true;
-    } else if (text == "p25gw:down") {
+    } else if (text == "gw-down:P25") {
         status_.p25_running = false;
         status_.p25_link = "Gateway stopped";
+    } else if (text == "gw-up:DAPNET") {
+        status_.dapnet_running = true;
+        status_.dapnet_link = "Connecting";
+    } else if (text == "gw-down:DAPNET") {
+        status_.dapnet_running = false;
+        if (status_.dapnet_link == "Connecting" || status_.dapnet_link == "Logged in") status_.dapnet_link = "Gateway stopped";
     } else if (text.rfind("problem:", 0) == 0) {
         status_.engine = EngineState::Retrying;
         status_.problem = text.substr(8);
@@ -414,6 +445,15 @@ void Engine::apply_json(const std::string& text) {
         return;
     }
 
+    if (json.contains("POCSAG")) {
+        const auto& pocsag = json["POCSAG"];
+        // One event per page sent, then one with functional "end" when the batch is over.
+        if (pocsag.value("functional", "") != "end") {
+            add_page(static_cast<uint32_t>(pocsag.value("ric", 0)), pocsag.value("message", ""));
+        }
+        return;
+    }
+
     if (json.contains("P25")) {
         const auto& p25 = json["P25"];
         const std::string action = p25.value("action", "");
@@ -463,12 +503,12 @@ void Engine::apply_json(const std::string& text) {
     }
 }
 
-void Engine::apply_gateway_log(const std::string& line) {
-    // The gateway's lines look like MMDVMHost's; they go in the same log, marked P25GW.
+void Engine::apply_gateway_log(const std::string& gateway, const std::string& line) {
+    // The gateways' lines look like MMDVMHost's; they go in the same log, marked with the gateway's name.
     std::string shown = line;
     std::string body = line;
     if (line.size() > 27 && line[1] == ':') {
-        shown = line.substr(0, 1) + " " + line.substr(14, 8) + " P25GW " + line.substr(27);
+        shown = line.substr(0, 1) + " " + line.substr(14, 8) + " " + gateway + " " + line.substr(27);
         body = line.substr(27);
     }
     status_.log.push_back(shown);
@@ -480,13 +520,24 @@ void Engine::apply_gateway_log(const std::string& line) {
     }
 }
 
-void Engine::apply_gateway_json(const std::string& text) {
+void Engine::apply_gateway_json(const std::string& gateway, const std::string& text) {
     const auto json = nlohmann::json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object() || !json.contains("link")) {
         return;
     }
     const auto& link = json["link"];
     const std::string action = link.value("action", "");
+    if (gateway == "DAPNET") {
+        const std::string reason = link.value("reason", "");
+        if (action == "linking") {
+            status_.dapnet_link = "Logged in";
+        } else if (action == "failed") {
+            status_.dapnet_link = reason == "auth" ? "Login refused: check the auth key" : "Can't reach DAPNET";
+        } else if (action == "unlinked") {
+            status_.dapnet_link = reason == "lost" ? "Connection lost: reconnecting" : "Not connected";
+        }
+        return;
+    }
     const int tg = link.value("talkgroup", 0);
     if (action == "linking" || action == "relinking") {
         status_.p25_link = "TG " + std::to_string(tg);
@@ -495,6 +546,18 @@ void Engine::apply_gateway_json(const std::string& text) {
     } else if (action == "failed") {
         status_.p25_link = "TG " + std::to_string(tg) + " not in the list";
     }
+}
+
+void Engine::add_page(uint32_t ric, const std::string& text) {
+    Call page;
+    page.page = true;
+    page.network = true;
+    page.dst_id = ric;
+    page.text = text;
+    page.ended = std::chrono::system_clock::now();
+    status_.heard.push_front(page);
+    while (status_.heard.size() > kMaxHeard) status_.heard.pop_back();
+    ++status_.pages_sent;
 }
 
 void Engine::finish_call(int slot, float duration, float ber, float loss) {
@@ -515,8 +578,8 @@ void Engine::finish_call(int slot, float duration, float ber, float loss) {
     auto& heard = status_.heard;
     heard.erase(std::remove_if(heard.begin(), heard.end(),
                                [&](const Call& old) {
-                                   return old.src_id == call.src_id && old.dst_id == call.dst_id
-                                       && old.group == call.group;
+                                   return !old.page && old.p25 == call.p25 && old.src_id == call.src_id
+                                       && old.dst_id == call.dst_id && old.group == call.group;
                                }),
                 heard.end());
     heard.push_front(call);
@@ -547,6 +610,9 @@ void Engine::demo_tick() {
         status_.p25_running = true;
         status_.p25_link = "TG 10200";
         status_.p25_reflectors = 312;
+        status_.dapnet_running = true;
+        status_.dapnet_link = "Logged in";
+        status_.pages_sent = 14;
         for (const auto& entry : heard) {
             Call call;
             call.slot = 2;
@@ -568,6 +634,13 @@ void Engine::demo_tick() {
         p25.duration_s = 18.0f;
         p25.ended = ago(2);
         status_.heard.insert(status_.heard.begin() + 1, p25);
+        Call page;
+        page.page = true;
+        page.network = true;
+        page.dst_id = 2504;
+        page.text = "Net tonight 2000 on TG 2350";
+        page.ended = ago(4);
+        status_.heard.insert(status_.heard.begin() + 2, page);
         Call live;
         live.slot = 2;
         live.network = true;

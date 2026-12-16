@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -22,7 +23,7 @@
 namespace hotspot {
 class Engine;
 }
-// P25Gateway's in-process MQTT stand-in calls this (third_party/P25Gateway/MQTTConnection.cpp).
+// The gateways' in-process MQTT stand-ins call this (third_party/*Gateway/MQTTConnection.cpp).
 void CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text);
 
 namespace hotspot {
@@ -41,6 +42,8 @@ enum class NetState { Off, Connecting, Connected, LoginFailed, Error };
 struct Call {
     int slot{0};                  // 1 or 2 for DMR; 0 for P25
     bool p25{false};
+    bool page{false};             // a POCSAG page sent from DAPNET: dst_id is the RIC
+    std::string text;             // the page's message
     bool network{false};          // false: heard on RF (your radio)
     uint32_t src_id{0};
     std::string src;              // callsign from the ID file, or the ID
@@ -71,6 +74,9 @@ struct Status {
     bool p25_running{false};                // P25Gateway is up
     std::string p25_link;                   // "TG 10200", "Not linked", "TG 10200 not found"
     int p25_reflectors{-1};                 // how many the gateway loaded; -1 = not yet known
+    bool dapnet_running{false};             // DAPNETGateway is up
+    std::string dapnet_link;                // "Logged in", "Connecting", "Login refused", ...
+    unsigned int pages_sent{0};
     std::deque<Call> heard;                 // newest first
     std::deque<std::string> log;            // newest last
     uint64_t revision{0};                   // changes whenever anything above does
@@ -88,6 +94,7 @@ public:
     struct Paths {
         std::string ini;           // MMDVM-Host.ini, written on each start
         std::string gateway_ini;   // P25Gateway.ini
+        std::string dapnet_ini;    // DAPNETGateway.ini
         std::string id_file;       // DMRIds.dat, to show callsigns
         P25Files p25;
     };
@@ -118,9 +125,17 @@ private:
     };
 
     void run_thread(Settings settings, Paths paths);
-    void run_gateway(Settings settings, Paths paths);
-    void apply_gateway_log(const std::string& line);
-    void apply_gateway_json(const std::string& text);
+    struct Gateway {
+        const char* name;                        // "P25", "DAPNET"
+        int (*main)(int argc, char** argv);      // the gateway's renamed main()
+        void (*reset_stop)();
+        std::string ini;
+        std::function<bool(std::string&)> write_ini;
+    };
+    void run_gateway(Gateway gateway);
+    void apply_gateway_log(const std::string& gateway, const std::string& line);
+    void apply_gateway_json(const std::string& gateway, const std::string& text);
+    void add_page(uint32_t ric, const std::string& text);
     friend void ::CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text);
     void post(const char* topic, const std::string& text);
     void apply(const Message& message);
@@ -135,7 +150,7 @@ private:
 
     Status status_;
     std::thread thread_;
-    std::thread gateway_thread_;
+    std::vector<std::thread> gateway_threads_;
     std::atomic<bool> stop_{false};
     bool started_{false};
     bool demo_{false};

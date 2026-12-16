@@ -34,6 +34,11 @@ struct Settings {
     bool p25_enabled{false};
     int p25_nac{0x293};          // 12 bits, shown in hex
     uint32_t p25_talkgroup{0};   // the gateway's static talkgroup; 0 = none (link from the radio instead)
+    bool pocsag_enabled{false};
+    uint32_t pocsag_frequency_hz{439987500};   // the usual DAPNET frequency in Europe
+    std::string dapnet_auth_key;               // from your DAPNET transmitter entry
+    std::string dapnet_server{"dapnet.afu.rwth-aachen.de"};
+    uint16_t dapnet_port{43434};
 };
 
 // Where P25Gateway finds what it needs.
@@ -56,7 +61,10 @@ uint32_t login_id(const Settings& settings);
 // Writes P25Gateway.ini for these settings.
 bool write_p25_gateway_ini(const std::string& path, const Settings& settings, const P25Files& files, std::string& error);
 
-// Writes MMDVM-Host.ini (DMR and/or P25) for these settings.
+// Writes DAPNETGateway.ini for these settings.
+bool write_dapnet_gateway_ini(const std::string& path, const Settings& settings, std::string& error);
+
+// Writes MMDVM-Host.ini (DMR, P25 and POCSAG as switched on) for these settings.
 bool write_ini(const std::string& path, const Settings& settings, const std::string& modem_port,
                const std::string& id_file, std::string& error);
 
