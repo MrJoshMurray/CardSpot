@@ -16,7 +16,7 @@
  *   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-// DMR Hotspot: an in-process stand-in for upstream's MQTT client (see MQTTConnection.h).
+// CardSpot: an in-process stand-in for upstream's MQTT client (see MQTTConnection.h).
 
 #include "MQTTConnection.h"
 

@@ -16,7 +16,7 @@
  *   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-// DMR Hotspot: this replaces upstream's MQTT client. The class keeps the same interface, but nothing goes over
+// CardSpot: this replaces upstream's MQTT client. The class keeps the same interface, but nothing goes over
 // the network: every publish() is handed to the app (the event sink below), which shows the calls and the log.
 // There is no broker and no libmosquitto.
 

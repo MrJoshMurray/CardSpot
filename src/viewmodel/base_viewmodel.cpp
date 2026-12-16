@@ -91,7 +91,7 @@ std::string first_ipv4() {
 } // namespace
 
 BaseViewModel::BaseViewModel()
-    : title_subject_("DMR Hotspot"),
+    : title_subject_("CardSpot"),
       dark_mode_subject_(true),
       current_page_subject_(static_cast<int32_t>(model::AppPage::Status)) {
     current_page_subject_.set_min(0);

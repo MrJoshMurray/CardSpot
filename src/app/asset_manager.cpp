@@ -16,7 +16,7 @@
 #include <utility>
 
 #ifndef APP_NAME
-#define APP_NAME "dmr-hotspot"
+#define APP_NAME "cardspot"
 #endif
 
 #ifndef APP_CMAKE_ASSETS_ROOT

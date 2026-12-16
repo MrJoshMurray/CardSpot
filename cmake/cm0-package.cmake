@@ -6,7 +6,7 @@
 
 include(GNUInstallDirs)
 
-set(APP_DISPLAY_NAME "DMR Hotspot" CACHE STRING "Human-readable application name used by launchers and package filename")
+set(APP_DISPLAY_NAME "CardSpot" CACHE STRING "Human-readable application name used by launchers and package filename")
 set(APP_DEBIAN_REVISION "1" CACHE STRING "Debian package revision" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 set(APP_MAINTAINER "Josh Murray <josh@tigerstyle.co.uk>" CACHE STRING "Debian package maintainer")
@@ -33,10 +33,10 @@ install(TARGETS ${PROJECT_NAME}
 )
 
 # Lets any user open the modem (the ESP32-S3 bridge, the RP2350 bridge, an STM32 USB modem).
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/99-dmr-hotspot.rules"
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/99-cardspot.rules"
     DESTINATION "/usr/lib/udev/rules.d")
 
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/dmr-hotspot.conf"
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/cardspot.conf"
     DESTINATION "/etc"
 )
 
@@ -55,7 +55,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/share/images"
     FILES_MATCHING
-    PATTERN "dmr-hotspot*.png"
+    PATTERN "cardspot*.png"
 )
 
 install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
@@ -93,7 +93,7 @@ set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 
 string(TOLOWER "${APP_DISPLAY_NAME}" APP_DEBIAN_PACKAGE_NAME)
 string(REGEX REPLACE "[^a-z0-9+.-]" "-" APP_DEBIAN_PACKAGE_NAME "${APP_DEBIAN_PACKAGE_NAME}")
-set(APP_DEBIAN_PACKAGE_NAME "dmr-hotspot")
+set(APP_DEBIAN_PACKAGE_NAME "cardspot")
 set(CPACK_DEBIAN_PACKAGE_NAME "${APP_DEBIAN_PACKAGE_NAME}")
 set(CPACK_DEBIAN_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_DEBIAN_PACKAGE_RELEASE "${APP_DEBIAN_REVISION}")

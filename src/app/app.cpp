@@ -53,13 +53,13 @@
 #endif
 
 #ifndef APP_CONFIG_FILE
-#define APP_CONFIG_FILE "dmr-hotspot.conf"
+#define APP_CONFIG_FILE "cardspot.conf"
 #endif
 
 namespace app {
 namespace {
 
-constexpr const char* kAppDir = "dmr-hotspot";
+constexpr const char* kAppDir = "cardspot";
 
 void quit_requested_observer(lv_observer_t* observer, lv_subject_t* subject) {
     auto* running = static_cast<bool*>(lv_observer_get_user_data(observer));
@@ -74,7 +74,7 @@ struct DarkModePersistence {
     ApplicationConfig settings;
 };
 
-// The per-user directory for the app's own files: ~/.config/dmr-hotspot (or $XDG_CONFIG_HOME).
+// The per-user directory for the app's own files: ~/.config/cardspot (or $XDG_CONFIG_HOME).
 std::filesystem::path user_dir() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME")) {
         const std::filesystem::path root(xdg);
@@ -301,7 +301,7 @@ lv_display_t* init_device_display() {
 
 int Application::run() {
     logger::Logger::init();
-    logger::Logger::set_tag("dmr-hotspot");
+    logger::Logger::set_tag("cardspot");
 
     lv_init();
 
@@ -312,9 +312,9 @@ int Application::run() {
 
     viewmodel::BaseViewModel view_model;
 
-    // Files: the theme in dmr-hotspot.conf, the hotspot settings in settings.conf, and the generated ini.
+    // Files: the theme in cardspot.conf, the hotspot settings in settings.conf, and the generated ini.
     const std::filesystem::path dir = user_dir();
-    const std::string app_config_path = (dir / "dmr-hotspot.conf").string();
+    const std::string app_config_path = (dir / "cardspot.conf").string();
     const std::string settings_path = (dir / "settings.conf").string();
     const std::string ini_path = (dir / "MMDVM-Host.ini").string();
 
@@ -361,7 +361,7 @@ int Application::run() {
 #endif
 
     hotspot::Engine engine;
-    if (const char* demo = std::getenv("DMR_HOTSPOT_DEMO"); demo && demo[0] == '1') {
+    if (const char* demo = std::getenv("CARDSPOT_DEMO"); demo && demo[0] == '1') {
         engine.set_demo(true);
     }
     auto start_hotspot = [&] { engine.start(view_model.settings(), ini_path, id_file); };
@@ -389,7 +389,7 @@ int Application::run() {
     // The hotspot runs while the app is open.
     start_hotspot();
 
-    if (const char* page = std::getenv("DMR_HOTSPOT_PAGE")) {
+    if (const char* page = std::getenv("CARDSPOT_PAGE")) {
         // For screenshots: log, info or settings.
         const std::string which = page;
         if (which == "log") view_model.show_page(model::AppPage::Log);
@@ -399,8 +399,8 @@ int Application::run() {
 
     uint64_t shown_revision = ~0ULL;
     auto last_refresh = std::chrono::steady_clock::now();
-    // DMR_HOTSPOT_SNAPSHOT=<seconds>: save a screenshot after that long and quit (for the README's pictures).
-    const char* snapshot_env = std::getenv("DMR_HOTSPOT_SNAPSHOT");
+    // CARDSPOT_SNAPSHOT=<seconds>: save a screenshot after that long and quit (for the README's pictures).
+    const char* snapshot_env = std::getenv("CARDSPOT_SNAPSHOT");
     const bool snapshot = snapshot_env != nullptr;
     const int snapshot_seconds = snapshot ? std::max(1, std::atoi(snapshot_env)) : 0;
     const auto started_at = std::chrono::steady_clock::now();

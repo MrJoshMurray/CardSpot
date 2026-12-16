@@ -1,5 +1,5 @@
 /*
- * DMR Hotspot: a small stand-in for mbedtls_sha256(), which DMRDirectNetwork.cpp uses to hash the master
+ * CardSpot: a small stand-in for mbedtls_sha256(), which DMRDirectNetwork.cpp uses to hash the master
  * password with the login salt. A plain FIPS 180-4 SHA-256; is224 must be 0.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later

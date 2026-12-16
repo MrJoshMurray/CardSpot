@@ -20,7 +20,7 @@
 #define	Defines_H
 
 // Define the wanted modes to compile into the host here
-// DMR Hotspot (Cardputer Zero): DMR only.
+// CardSpot (Cardputer Zero): DMR only.
 #define	USE_DMR
 
 const unsigned char MODE_IDLE    = 0U;

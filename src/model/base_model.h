@@ -20,7 +20,7 @@ enum class AppPage {
 
 class BaseModel {
 public:
-    const char* app_title() const { return "DMR Hotspot"; }
+    const char* app_title() const { return "CardSpot"; }
 
     bool dark_mode() const { return dark_mode_; }
     void set_dark_mode(bool enabled) { dark_mode_ = enabled; }

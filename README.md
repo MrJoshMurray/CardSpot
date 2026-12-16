@@ -1,4 +1,4 @@
-# DMR Hotspot
+# CardSpot
 
 A DMR hotspot for the **Cardputer Zero**. It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host) inside the
 app and logs straight in to a DMR master (BrandMeister, TGIF, or any Homebrew server) over WiFi or Ethernet. The modem is
@@ -7,7 +7,7 @@ the Cardputer's USB ports. You need an amateur radio licence to transmit.
 
 The hotspot runs while the app is open and stops when you exit. It is DMR only.
 
-![Status](screenshot/dmr-hotspot-status.png) ![Settings](screenshot/dmr-hotspot-settings.png)
+![Status](screenshot/cardspot-status.png) ![Settings](screenshot/cardspot-settings.png)
 
 ## First run
 
@@ -48,7 +48,7 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
 | RX / TX offset, TX level | Hat calibration, as on Pi-Star. |
 
-Files live in `~/.config/dmr-hotspot/`: `settings.conf`, and the `MMDVM-Host.ini` made from it each time the hotspot
+Files live in `~/.config/cardspot/`: `settings.conf`, and the `MMDVM-Host.ini` made from it each time the hotspot
 starts. A `DMRIds.dat` placed there replaces the copy that ships with the app (used to show callsigns).
 
 ## How it works
@@ -56,7 +56,7 @@ starts. A `DMRIds.dat` placed there replaces the copy that ships with the app (u
 `third_party/MMDVMHost` is MMDVMHost at the commit
 [MMDVM-Host-P4](https://github.com/marrold/MMDVM-Host-P4) is built on, with Matthew's direct master login. The app
 builds it as a library and runs it on a thread; its log lines and JSON events come straight back into the app instead
-of going to an MQTT broker. [README-DMR-Hotspot.md](third_party/MMDVMHost/README-DMR-Hotspot.md) lists every change
+of going to an MQTT broker. [README-CardSpot.md](third_party/MMDVMHost/README-CardSpot.md) lists every change
 made to the upstream files.
 
 The package installs a udev rule so the app can open the bridge (and other MMDVM USB modems) without root.
@@ -68,7 +68,7 @@ cmake --preset linux-x86-64 && cmake --build build/linux-x86-64   # desktop simu
 cmake --workflow --preset cp0-cross-package                        # arm64 .deb in dist/
 ```
 
-The simulator shows invented activity with `DMR_HOTSPOT_DEMO=1`. `DMR_HOTSPOT_DEBUG=1` also prints MMDVMHost's log on
+The simulator shows invented activity with `CARDSPOT_DEMO=1`. `CARDSPOT_DEBUG=1` also prints MMDVMHost's log on
 stdout, which is handy when running the app from a terminal on the device.
 
 **Ubuntu cross compilers.** Ubuntu's `aarch64-linux-gnu-g++` puts its own glibc headers ahead of the Cardputer
@@ -93,7 +93,7 @@ g++ -std=c++17 -Ithird_party/MMDVMHost -DMMDVM_EMBEDDED -DUSE_DMR_DIRECT tools/t
 gcc -shared -fPIC tools/test/ioctl_shim.c -o /tmp/ioctl_shim.so -ldl   # a pty has no DTR/RTS
 ```
 
-Then set Modem to `/tmp/fakemodem` and Server to `127.0.0.1` (in `~/.config/dmr-hotspot/settings.conf`) and run the
+Then set Modem to `/tmp/fakemodem` and Server to `127.0.0.1` (in `~/.config/cardspot/settings.conf`) and run the
 simulator with `LD_PRELOAD=/tmp/ioctl_shim.so`.
 
 ## Licence

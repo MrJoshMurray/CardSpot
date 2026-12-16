@@ -1,31 +1,31 @@
 {
-  "app_name": "DMR Hotspot",
-  "package_name": "dmr-hotspot",
+  "app_name": "CardSpot",
+  "package_name": "cardspot",
   "version": "0.1.0",
   "description": "DMR hotspot for Cardputer Zero: G4KLX MMDVMHost with an MMDVM_HS hat over USB.",
   "store": {
     "summary": "Turn your Cardputer Zero into a DMR hotspot with an MMDVM hat.",
-    "description": "DMR Hotspot runs G4KLX's MMDVMHost inside the app and links your DMR radio to BrandMeister, TGIF or another Homebrew master over WiFi. You need an MMDVM_HS hat (simplex or duplex) on an ESP32-S3-BRIDGE board, plugged into the USB port, and an amateur radio licence. The hotspot runs while the app is open and stops when you exit.\n\nSee the modem and network status at a glance, who is talking now with the talkgroup and timeslot, and the last stations heard. Set your callsign, DMR ID, ESSID, frequencies, colour code, server and hotspot password from the keyboard. There is also a log page and an info page. Press H any time for a key guide.",
+    "description": "CardSpot runs G4KLX's MMDVMHost inside the app and links your DMR radio to BrandMeister, TGIF or another Homebrew master over WiFi. You need an MMDVM_HS hat (simplex or duplex) on an ESP32-S3-BRIDGE board, plugged into the USB port, and an amateur radio licence. The hotspot runs while the app is open and stops when you exit.\n\nSee the modem and network status at a glance, who is talking now with the talkgroup and timeslot, and the last stations heard. Set your callsign, DMR ID, ESSID, frequencies, colour code, server and hotspot password from the keyboard. There is also a log page and an info page. Press H any time for a key guide.",
     "locales": {},
     "categories": [
       "Radio & Comms"
     ],
     "screenshots": [
-      "screenshot/dmr-hotspot-status.png",
-      "screenshot/dmr-hotspot-settings.png",
-      "screenshot/dmr-hotspot-info.png",
-      "screenshot/dmr-hotspot-status-light.png",
-      "screenshot/dmr-hotspot-settings-light.png",
-      "screenshot/dmr-hotspot-info-light.png"
+      "screenshot/cardspot-status.png",
+      "screenshot/cardspot-settings.png",
+      "screenshot/cardspot-info.png",
+      "screenshot/cardspot-status-light.png",
+      "screenshot/cardspot-settings-light.png",
+      "screenshot/cardspot-info-light.png"
     ],
-    "icon": "assets/images/dmr-hotspot.png",
+    "icon": "assets/images/cardspot.png",
     "license": "GPL-2.0-or-later",
     "source_repo": "https://github.com/MrJoshMurray/CardSpot",
     "author": {
       "github": "MrJoshMurray",
       "display_name": "MrJoshua"
     },
-    "share_code": "DMRH",
+    "share_code": "CSPT",
     "permissions": {
       "camera": false,
       "microphone": false,

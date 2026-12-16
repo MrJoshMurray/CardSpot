@@ -106,7 +106,7 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
 
 bool save_settings(const std::string& path, const Settings& s, std::string& error) {
     std::ostringstream out;
-    out << "# DMR Hotspot settings (written by the app)\n"
+    out << "# CardSpot settings (written by the app)\n"
         << "callsign=" << s.callsign << '\n'
         << "dmr_id=" << s.dmr_id << '\n'
         << "essid=" << s.essid << '\n'
@@ -144,7 +144,7 @@ uint32_t login_id(const Settings& s) {
 bool write_ini(const std::string& path, const Settings& s, const std::string& modem_port,
                const std::string& id_file, std::string& error) {
     std::ostringstream ini;
-    ini << "# Written by DMR Hotspot each time the hotspot starts. Edit the settings in the app instead.\n"
+    ini << "# Written by CardSpot each time the hotspot starts. Edit the settings in the app instead.\n"
         << "[General]\n"
         << "Callsign=" << s.callsign << '\n'
         << "Id=" << s.dmr_id << '\n'
@@ -155,10 +155,10 @@ bool write_ini(const std::string& path, const Settings& s, const std::string& mo
         << "Daemon=0\n\n"
         << "[Log]\n"
         << "MQTTLevel=1\n"
-        // DMR_HOTSPOT_DEBUG=1 also prints MMDVMHost's log on stdout, for running the app from a terminal.
-        << "DisplayLevel=" << (std::getenv("DMR_HOTSPOT_DEBUG") ? 1 : 0) << "\n\n"
+        // CARDSPOT_DEBUG=1 also prints MMDVMHost's log on stdout, for running the app from a terminal.
+        << "DisplayLevel=" << (std::getenv("CARDSPOT_DEBUG") ? 1 : 0) << "\n\n"
         << "[MQTT]\n"
-        << "Host=127.0.0.1\nPort=1883\nAuth=0\nUsername=\nPassword=\nKeepalive=60\nName=dmr-hotspot\n\n"
+        << "Host=127.0.0.1\nPort=1883\nAuth=0\nUsername=\nPassword=\nKeepalive=60\nName=cardspot\n\n"
         << "[CW Id]\nEnable=0\nTime=10\n\n"
         << "[DMR Id Lookup]\n"
         << "File=" << id_file << '\n'

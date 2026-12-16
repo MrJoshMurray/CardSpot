@@ -93,7 +93,7 @@ void Log(unsigned int level, const char* fmt, ...)
 	if (level == 6U) {		// Fatal
 #if defined(MMDVM_EMBEDDED)
 		extern void MMDVMHostRequestStop();
-		MMDVMHostRequestStop();	// DMR Hotspot: stop the host thread, not the whole app
+		MMDVMHostRequestStop();	// CardSpot: stop the host thread, not the whole app
 #else
 		exit(1);
 #endif

@@ -1,4 +1,4 @@
-# MMDVMHost in DMR Hotspot
+# MMDVMHost in CardSpot
 
 This folder is G4KLX's [MMDVM-Host](https://github.com/g4klx/MMDVM-Host) at commit
 `deb5efe6112863854f7fe7d5f94792d532feea35` ("Merge pull request #900", 05-Nov-2026), the same commit
@@ -6,7 +6,7 @@ This folder is G4KLX's [MMDVM-Host](https://github.com/g4klx/MMDVM-Host) at comm
 MMDVM-Host-P4's `host/` folder (Matthew's reinstated direct login to a DMR master).
 
 The app builds it as a library and runs `CMMDVMHost::run()` on a thread. Every change to the upstream files is small
-and marked with a `DMR Hotspot` comment. `git log -- third_party/MMDVMHost` shows them as their own commit after the
+and marked with a `CardSpot` comment. `git log -- third_party/MMDVMHost` shows them as their own commit after the
 untouched import.
 
 | File | Change |

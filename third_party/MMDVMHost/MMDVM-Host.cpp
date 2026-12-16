@@ -57,7 +57,7 @@ const char* DEFAULT_INI_FILE = "/etc/MMDVM-Host.ini";
 #endif
 
 #if defined(MMDVM_EMBEDDED)
-// DMR Hotspot: the host runs on a thread inside the app, which stops it with MMDVMHostRequestStop().
+// CardSpot: the host runs on a thread inside the app, which stops it with MMDVMHostRequestStop().
 #include <atomic>
 static std::atomic<bool> m_killed{false};
 void MMDVMHostRequestStop() { m_killed = true; }

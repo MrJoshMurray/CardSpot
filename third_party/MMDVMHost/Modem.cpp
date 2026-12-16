@@ -3207,7 +3207,7 @@ void CModem::setTXInhibit(bool inhibit)
 	m_txInhibit = inhibit;
 
 	if (inhibit) {
-		// DMR Hotspot: guarded by mode, so that a build without every mode compiles
+		// CardSpot: guarded by mode, so that a build without every mode compiles
 #if defined(USE_DMR)
 		writeDMRStart(false);
 		m_txDMRData1.clear();
