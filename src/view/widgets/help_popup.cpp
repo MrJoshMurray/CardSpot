@@ -21,21 +21,22 @@ struct HelpRow {
     const char* action;
 };
 
-constexpr std::array<HelpRow, 7> kAppleRows = {{
-    {"HOLD ESC", "Exit"},
-    {"LEFT / RIGHT", "Tune"},
-    {"4 5 6 7", "Band/mode/filter/step"},
-    {"N", "Auto notch"},
-    {"R  F/X", "RIT on / up-down"},
-    {"Q", "Squelch"},
-    {"8", "Type a frequency"},
+constexpr std::array<HelpRow, 7> kMainRows = {{
+    {"4  5  6", "Status / log / info"},
+    {"7", "Start or stop the hotspot"},
+    {"8", "Settings"},
+    {"F / X", "Scroll the log"},
+    {"U / I", "Dark / light theme"},
+    {"HOLD ESC", "Exit (stops the hotspot)"},
+    {"H", "This help"},
 }};
 
-constexpr std::array<HelpRow, 4> kButterRows = {{
-    {"F/X  Z/C", "Select / change"},
-    {"0-9 .", "Type MHz"},
-    {"ENTER", "Tune / done"},
-    {"ESC", "Back to receiver"},
+constexpr std::array<HelpRow, 5> kSettingsRows = {{
+    {"F / X", "Choose a row"},
+    {"Z / C", "Change, or step a frequency"},
+    {"ENTER", "Type a value, then ENTER"},
+    {"ESC", "Cancel typing / save and leave"},
+    {"BACKSPACE", "Delete a character"},
 }};
 
 } // namespace
@@ -159,16 +160,16 @@ bool HelpPopup::visible() const {
 }
 
 void HelpPopup::update_rows(model::AppPage page) {
-    const bool butter = page == model::AppPage::Butter;
-    lv_label_set_text(page_badge_, butter ? "FREQUENCY" : "RECEIVER");
+    const bool butter = page == model::AppPage::Settings;
+    lv_label_set_text(page_badge_, butter ? "SETTINGS" : "HOTSPOT");
     for (std::size_t i = 0; i < rows_.size(); ++i) {
-        const bool row_visible = butter ? i < kButterRows.size() : i < kAppleRows.size();
+        const bool row_visible = butter ? i < kSettingsRows.size() : i < kMainRows.size();
         if (!row_visible) {
             lv_obj_add_flag(rows_[i].row, LV_OBJ_FLAG_HIDDEN);
             continue;
         }
         lv_obj_remove_flag(rows_[i].row, LV_OBJ_FLAG_HIDDEN);
-        const auto& row = butter ? kButterRows[i] : kAppleRows[i];
+        const auto& row = butter ? kSettingsRows[i] : kMainRows[i];
         lv_label_set_text(rows_[i].key, row.key);
         lv_label_set_text(rows_[i].action, row.action);
     }

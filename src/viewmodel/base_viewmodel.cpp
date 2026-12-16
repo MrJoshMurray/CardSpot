@@ -1,445 +1,341 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 Josh Murray
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #include "base_viewmodel.h"
 
-#include <cstdio>
-#include <cstring>
-#include <string>
 #include <algorithm>
+#include <cctype>
+#include <utility>
+#include <chrono>
+#include <cstdio>
+#include <string>
+
+#if !defined(_WIN32)
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#endif
 
 namespace viewmodel {
 namespace {
 
-int page_to_int(model::AppPage page) {
-    return static_cast<int>(page);
+constexpr int32_t kGrey = 0;
+constexpr int32_t kAmber = 1;
+constexpr int32_t kGreen = 2;
+constexpr int32_t kRed = 3;
+
+std::string clock_text(int seconds) {
+    char text[16];
+    std::snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+    return text;
 }
 
-// Dongle I/Q is 8-bit, so S9 sits far above the old 24-bit radio's reference.
-constexpr int kS9ReferenceDbfs = model::kS9ReferenceDbfs;
+std::string ago_text(std::chrono::system_clock::time_point when) {
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - when).count();
+    char text[16];
+    if (seconds < 60) std::snprintf(text, sizeof(text), "%llds", static_cast<long long>(std::max<long long>(seconds, 0)));
+    else if (seconds < 3600) std::snprintf(text, sizeof(text), "%lldm", static_cast<long long>(seconds / 60));
+    else std::snprintf(text, sizeof(text), "%lldh", static_cast<long long>(seconds / 3600));
+    return text;
+}
 
-// 12-segment LED bar; the lit segments in the last three positions are drawn red
-// (LVGL label recolor markup).
-std::string led_bar(int lit) {
-    std::string bar;
-    bool red = false;
-    for (int i = 0; i < 12; ++i) {
-        const bool in_red_zone = i >= 9 && i < lit;
-        if (in_red_zone != red) {
-            bar += '#';
-            if (in_red_zone) bar += "ff3b30 ";
-            red = in_red_zone;
+std::string destination(const hotspot::Call& call) {
+    return (call.group ? "TG " : "PC ") + std::to_string(call.dst_id);
+}
+
+// "/dev/serial/by-id/usb-ESP32-S3-BRIDGE_ESP32-S3-BRIDGE_<serial>-if00" -> "ESP32-S3-BRIDGE"; "/dev/ttyACM0" -> "ttyACM0".
+std::string port_label(const std::string& path) {
+    std::string name = path.substr(path.rfind('/') + 1);
+    if (name.rfind("usb-", 0) == 0) name = name.substr(4);
+    const auto cut = name.find('_');
+    if (path.find("/by-id/") != std::string::npos && cut != std::string::npos) name = name.substr(0, cut);
+    return name;
+}
+
+// "No modem found: plug in the bridge" -> ("No modem found", "Plug in the bridge").
+std::pair<std::string, std::string> split_problem(const std::string& problem) {
+    const auto at = problem.find(": ");
+    if (at == std::string::npos) return {problem, {}};
+    std::string detail = problem.substr(at + 2);
+    if (!detail.empty()) detail[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(detail[0])));
+    return {problem.substr(0, at), detail};
+}
+
+std::string first_ipv4() {
+#if defined(_WIN32)
+    return {};
+#else
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return {};
+    std::string address;
+    for (auto* entry = list; entry != nullptr; entry = entry->ifa_next) {
+        if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET) continue;
+        if ((entry->ifa_flags & IFF_LOOPBACK) || !(entry->ifa_flags & IFF_UP)) continue;
+        char text[INET_ADDRSTRLEN] = {};
+        const auto* in = reinterpret_cast<const sockaddr_in*>(entry->ifa_addr);
+        if (inet_ntop(AF_INET, &in->sin_addr, text, sizeof(text))) {
+            address = std::string(text) + " (" + entry->ifa_name + ")";
+            break;
         }
-        bar += i < lit ? '|' : '.';
     }
-    if (red) bar += '#';
-    return bar;
-}
-
-void format_frequency(uint64_t frequency_hz, char* output, size_t output_size) {
-    std::snprintf(output,
-                  output_size,
-                  "%llu.%03llu.%03llu",
-                  static_cast<unsigned long long>(frequency_hz / 1000000),
-                  static_cast<unsigned long long>((frequency_hz / 1000) % 1000),
-                  static_cast<unsigned long long>(frequency_hz % 1000));
-}
-
-void format_hz(uint32_t hz, char* output, size_t output_size) {
-    if (hz >= 1000 && hz % 100 == 0) {
-        std::snprintf(output, output_size, "%u.%u kHz", hz / 1000, (hz % 1000) / 100);
-    } else if (hz >= 1000) {
-        std::snprintf(output, output_size, "%.2f kHz", static_cast<double>(hz) / 1000.0);
-    } else {
-        std::snprintf(output, output_size, "%u Hz", hz);
-    }
-}
-
-void format_settings(const model::BaseModel& model, char* output, size_t output_size) {
-    char step[16]{};
-    char bandwidth[16]{};
-    format_hz(model.tuning_step_hz(), step, sizeof(step));
-    format_hz(model.filter_bandwidth_hz(), bandwidth, sizeof(bandwidth));
-    std::snprintf(output, output_size, "Step %s / BW %s", step, bandwidth);
-}
-
-void format_band_mode(const model::BaseModel& model, char* output, size_t output_size) {
-    std::snprintf(output,
-                  output_size,
-                  "%s %s",
-                  model.band_name(),
-                  model.radio_mode_name());
+    freeifaddrs(list);
+    return address;
+#endif
 }
 
 } // namespace
 
 BaseViewModel::BaseViewModel()
-    : title_subject_(model_.app_title()),
-      greeting_subject_(model_.greeting()),
-      radio_mode_subject_(model_.radio_mode_name()),
-      radio_mode_description_subject_(model_.radio_mode_description()),
-      frequency_subject_(""),
-      band_mode_subject_(""),
-      receiver_settings_subject_(""),
-      signal_level_subject_("S --"),
-      radio_alert_subject_(""),
-      setting_title_subjects_{{reactive::StringSubject<24>(""), reactive::StringSubject<24>(""),
-                               reactive::StringSubject<24>(""), reactive::StringSubject<24>(""),
-                               reactive::StringSubject<24>("")}},
-      setting_value_subjects_{{reactive::StringSubject<40>(""), reactive::StringSubject<40>(""),
-                               reactive::StringSubject<40>(""), reactive::StringSubject<40>(""),
-                               reactive::StringSubject<40>("")}},
-      entry_subject_(""),
-      entry_hint_subject_(""),
-      radio_connection_state_subject_(static_cast<int>(model::RadioConnectionState::Disconnected)),
-      dark_mode_subject_(model_.dark_mode()),
-      current_page_subject_(page_to_int(model_.current_page())),
-      counter_subject_(0),
-      bold_text_subject_(false),
-    info_visible_subject_(false),
-    quit_requested_subject_(false) {
-    entry_reset();
-    publish_all();
+    : title_subject_("DMR Hotspot"),
+      dark_mode_subject_(true),
+      current_page_subject_(static_cast<int32_t>(model::AppPage::Status)) {
+    current_page_subject_.set_min(0);
+    current_page_subject_.set_max(static_cast<int32_t>(model::AppPage::Settings));
+    for (int row = 0; row < kInfoRows; ++row) {
+        static constexpr const char* kTitles[kInfoRows] = {"Modem", "Firmware", "Login ID", "Server", "Network", "IP"};
+        info_title_subjects_[row].set(kTitles[row]);
+    }
+    update_status(last_status_, false);
 }
 
 BaseViewModel::~BaseViewModel() = default;
 
-lv_subject_t* BaseViewModel::title_subject() {
-    return title_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::greeting_subject() {
-    return greeting_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::radio_mode_subject() {
-    return radio_mode_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::radio_mode_description_subject() {
-    return radio_mode_description_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::frequency_subject() {
-    return frequency_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::band_mode_subject() {
-    return band_mode_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::receiver_settings_subject() {
-    return receiver_settings_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::signal_level_subject() { return signal_level_subject_.native(); }
-lv_subject_t* BaseViewModel::radio_alert_subject() { return radio_alert_subject_.native(); }
-lv_subject_t* BaseViewModel::setting_title_subject(int row) {
-    return setting_title_subjects_[static_cast<size_t>(std::clamp(row, 0, model::BaseModel::kSettingRows - 1))].native();
-}
-
-lv_subject_t* BaseViewModel::setting_value_subject(int row) {
-    return setting_value_subjects_[static_cast<size_t>(std::clamp(row, 0, model::BaseModel::kSettingRows - 1))].native();
-}
-
-lv_subject_t* BaseViewModel::entry_subject() { return entry_subject_.native(); }
-lv_subject_t* BaseViewModel::entry_hint_subject() { return entry_hint_subject_.native(); }
-
-lv_subject_t* BaseViewModel::radio_connection_state_subject() {
-    return radio_connection_state_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::dark_mode_subject() {
-    return dark_mode_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::current_page_subject() {
-    return current_page_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::counter_subject() {
-    return counter_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::bold_text_subject() {
-    return bold_text_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::info_visible_subject() {
-    return info_visible_subject_.native();
-}
-
-lv_subject_t* BaseViewModel::quit_requested_subject() {
-    return quit_requested_subject_.native();
-}
-
-bool BaseViewModel::is_dark_mode() const {
-    return model_.dark_mode();
-}
-
-uint64_t BaseViewModel::frequency_hz() const {
-    return model_.frequency_hz();
-}
-
-model::RadioMode BaseViewModel::radio_mode() const {
-    return model_.radio_mode();
-}
-
-uint32_t BaseViewModel::filter_bandwidth_hz() const {
-    return model_.filter_bandwidth_hz();
-}
-
-void BaseViewModel::set_radio_connection_state(model::RadioConnectionState state) {
-    lv_subject_set_int(radio_connection_state_subject_.native(), static_cast<int>(state));
-}
-
-void BaseViewModel::set_radio_measurements(const model::RadioMeasurements& measurements) {
-    model_.set_radio_measurements(measurements);
-    const auto& current = model_.radio_measurements();
-    char text[64]{};
-    if (current.signal_level_dbfs) {
-        const int above_s9 = *current.signal_level_dbfs - kS9ReferenceDbfs;
-        int s_unit = 9;
-        int lit = 9;
-        if (above_s9 > 0) {
-            lit = 9 + std::clamp(above_s9 / 10, 0, 3);
-            std::snprintf(text, sizeof(text), "~S9+%d dB ", above_s9);
-        } else {
-            s_unit = std::clamp(9 + above_s9 / 3 - (above_s9 % 3 != 0 ? 1 : 0), 0, 9);
-            lit = s_unit;
-            std::snprintf(text, sizeof(text), "~S%d ", s_unit);
-        }
-        std::strncat(text, led_bar(lit).c_str(), sizeof(text) - std::strlen(text) - 1);
-    } else {
-        std::snprintf(text, sizeof(text), "S --");
-    }
-    if (std::strcmp(signal_level_subject_.value(), text) != 0) signal_level_subject_.set(text);
-    publish_alert();
-}
-
-bool BaseViewModel::auto_notch() const { return model_.auto_notch(); }
-int BaseViewModel::rit_hz() const { return model_.rit_hz(); }
-
-void BaseViewModel::toggle_auto_notch() {
-    model_.toggle_auto_notch();
-    publish_alert();
-}
-
-void BaseViewModel::adjust_rit(int direction) {
-    model_.adjust_rit(direction);
-    publish_alert();
-}
-
-bool BaseViewModel::rit_active() const { return model_.rit_active(); }
-
-void BaseViewModel::toggle_rit() {
-    model_.toggle_rit();
-    publish_alert();
-}
-
-void BaseViewModel::clear_rit() {
-    model_.clear_rit();
-    publish_alert();
-}
-
-// Status flags beside the band: ADC clipping, RIT offset and the auto notch.
-void BaseViewModel::publish_alert() {
-    const auto& current = model_.radio_measurements();
-    std::string text;
-    if (current.adc_overload && *current.adc_overload) text += "CLIP ";
-    if (model_.rit_active()) {
-        char rit[16];
-        std::snprintf(rit, sizeof(rit), "R%+d ", model_.rit_hz());
-        text += rit;
-    }
-    if (model_.auto_notch()) text += "NOTCH";
-    while (!text.empty() && text.back() == ' ') text.pop_back();
-    if (std::strcmp(radio_alert_subject_.value(), text.c_str()) != 0) radio_alert_subject_.set(text.c_str());
-}
-
 void BaseViewModel::set_dark_mode(bool enabled) {
     model_.set_dark_mode(enabled);
-    publish_all();
+    dark_mode_subject_.set(enabled);
 }
 
-void BaseViewModel::toggle_dark_mode() {
-    model_.toggle_dark_mode();
-    publish_all();
+void BaseViewModel::show_page(model::AppPage page) {
+    model_.set_current_page(page);
+    if (page == model::AppPage::Log) model_.set_log_scroll(0);
+    current_page_subject_.set(static_cast<int32_t>(page));
+    if (page == model::AppPage::Log) publish_log(last_status_);
 }
 
-model::AppPage BaseViewModel::current_page() const {
-    return model_.current_page();
+void BaseViewModel::set_settings(const hotspot::Settings& settings) {
+    settings_ = settings;
+    update_status(last_status_, running_subject_.value());
 }
 
-void BaseViewModel::show_apple_page() {
-    model_.set_current_page(model::AppPage::Apple);
-    publish_all();
+void BaseViewModel::open_settings(const std::vector<hotspot::ModemPort>& modems) {
+    std::vector<std::pair<std::string, std::string>> choices;
+    for (const auto& modem : modems) choices.emplace_back(modem.path, modem.label);
+    model_.form().open(settings_, std::move(choices));
+    publish_settings();
+    show_page(model::AppPage::Settings);
 }
 
-void BaseViewModel::show_butter_page() {
-    entry_reset();
-    model_.set_current_page(model::AppPage::Butter);
-    publish_all();
+bool BaseViewModel::close_settings() {
+    auto& form = model_.form();
+    form.cancel_edit();
+    const bool changed = form.changed();
+    if (changed) settings_ = form.settings();
+    show_page(model::AppPage::Status);
+    update_status(last_status_, running_subject_.value());
+    return changed;
 }
 
-void BaseViewModel::toggle_page() {
-    entry_reset();
-    model_.toggle_page();
-    publish_all();
+void BaseViewModel::settings_select(int direction) {
+    model_.form().select(direction);
+    publish_settings();
 }
 
-void BaseViewModel::select_next_radio_mode() {
-    model_.cycle_radio_mode(1);
-    publish_all();
+void BaseViewModel::settings_adjust(int direction) {
+    model_.form().adjust(direction);
+    publish_settings();
 }
 
-void BaseViewModel::select_previous_radio_mode() {
-    model_.cycle_radio_mode(-1);
-    publish_all();
+void BaseViewModel::settings_begin_edit() {
+    model_.form().begin_edit();
+    publish_settings();
 }
 
-bool BaseViewModel::tune_frequency(int direction) {
-    const bool crossed_edge = model_.tune_frequency(direction);
-    publish_all();
-    return crossed_edge;
+void BaseViewModel::settings_type(char c) {
+    model_.form().type(c);
+    publish_settings();
 }
 
-void BaseViewModel::cycle_band(int direction) {
-    model_.cycle_band(direction);
-    publish_all();
+void BaseViewModel::settings_backspace() {
+    model_.form().backspace();
+    publish_settings();
 }
 
-void BaseViewModel::cycle_tuning_step(int direction) {
-    model_.cycle_tuning_step(direction);
-    publish_all();
+std::string BaseViewModel::settings_commit_edit() {
+    const std::string error = model_.form().commit_edit();
+    publish_settings();
+    return error;
 }
 
-void BaseViewModel::cycle_filter_bandwidth(int direction) {
-    model_.cycle_filter_bandwidth(direction);
-    publish_all();
-}
-
-void BaseViewModel::select_setting(int direction) {
-    model_.select_setting(direction);
-    publish_all();
-}
-
-void BaseViewModel::adjust_setting(int direction) {
-    model_.adjust_setting(direction);
-    publish_all();
-}
-
-int BaseViewModel::cycle_squelch(int direction) {
-    model_.cycle_squelch(direction);
-    publish_all();
-    return model_.squelch();
+void BaseViewModel::settings_cancel_edit() {
+    model_.form().cancel_edit();
+    publish_settings();
 }
 
 void BaseViewModel::publish_settings() {
-    static constexpr const char* kTitles[model::BaseModel::kSettingRows] = {"Frequency", "Mode", "Bandwidth", "Step", "Squelch"};
-    char values[model::BaseModel::kSettingRows][40]{};
-    if (model_.entry_text().empty()) {
-        std::snprintf(values[0], sizeof(values[0]), "%.3f MHz",
-                      static_cast<double>(model_.frequency_hz()) / 1.0e6);
+    const auto& form = model_.form();
+    const int selected = form.selected();
+    // Keep the selected row in view, two rows from the top where possible.
+    const int first = std::clamp(selected - 2, 0, model::SettingsForm::RowCount - kSettingRows);
+    for (int row = 0; row < kSettingRows; ++row) {
+        setting_title_subjects_[row].set(form.title(first + row));
+        setting_value_subjects_[row].set(form.value(first + row).c_str());
+    }
+    setting_selected_subject_.set(selected - first);
+    setting_editing_subject_.set(form.editing());
+    setting_hint_subject_.set(form.hint());
+    char position[16];
+    std::snprintf(position, sizeof(position), "%d/%d", selected + 1, static_cast<int>(model::SettingsForm::RowCount));
+    setting_position_subject_.set(position);
+}
+
+void BaseViewModel::log_scroll(int direction) {
+    const int lines = static_cast<int>(last_status_.log.size());
+    const int max_scroll = std::max(0, lines - kLogLines);
+    model_.set_log_scroll(std::clamp(model_.log_scroll() + direction * 3, 0, max_scroll));
+    publish_log(last_status_);
+}
+
+void BaseViewModel::publish_log(const hotspot::Status& status) {
+    const int lines = static_cast<int>(status.log.size());
+    const int end = std::max(0, lines - model_.log_scroll());
+    const int begin = std::max(0, end - kLogLines);
+    std::string text;
+    for (int i = begin; i < end; ++i) {
+        std::string line = status.log[static_cast<size_t>(i)];
+        if (line.size() > 60) line = line.substr(0, 59) + "~";
+        if (!text.empty()) text += '\n';
+        text += line;
+    }
+    if (text.empty()) text = "Nothing logged yet.";
+    if (text.size() > 1000) text = text.substr(text.size() - 1000);
+    log_subject_.set(text.c_str());
+}
+
+void BaseViewModel::publish_info(const hotspot::Status& status) {
+    const auto& s = settings_;
+    const std::string modem = !status.modem_port.empty() ? port_label(status.modem_port)
+                            : s.modem_port == "auto"     ? "Auto: none found"
+                                                         : port_label(s.modem_port) + " (absent)";
+    info_value_subjects_[0].set(modem.c_str());
+    info_value_subjects_[1].set(status.modem_description.empty() ? "-" : status.modem_description.c_str());
+
+    std::string id = s.dmr_id ? std::to_string(hotspot::login_id(s)) : std::string("not set");
+    if (!s.callsign.empty()) id = s.callsign + "  " + id;
+    info_value_subjects_[2].set(id.c_str());
+    // The usual Homebrew port goes unsaid, so a long server name still fits.
+    const std::string server = s.port == 62031 ? s.server : s.server + ":" + std::to_string(s.port);
+    info_value_subjects_[3].set(server.c_str());
+
+    const char* net = "Off";
+    switch (status.net) {
+        case hotspot::NetState::Connecting: net = "Connecting"; break;
+        case hotspot::NetState::Connected: net = "Logged in"; break;
+        case hotspot::NetState::LoginFailed: net = "Login refused"; break;
+        case hotspot::NetState::Error: net = "Error"; break;
+        default: break;
+    }
+    std::string net_text = std::string(net) + "  (" + s.network + ")";
+    info_value_subjects_[4].set(net_text.c_str());
+    const std::string ip = first_ipv4();
+    info_value_subjects_[5].set(ip.empty() ? "No network" : ip.c_str());
+}
+
+void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
+    last_status_ = status;
+    running_subject_.set(running);
+    const auto& s = settings_;
+
+    // Chips along the top of the Status page.
+    switch (status.modem) {
+        case hotspot::ModemState::Ready: modem_dot_subject_.set(kGreen); break;
+        case hotspot::ModemState::Opening: modem_dot_subject_.set(kAmber); break;
+        case hotspot::ModemState::NotFound:
+        case hotspot::ModemState::Error: modem_dot_subject_.set(kRed); break;
+        default: modem_dot_subject_.set(kGrey); break;
+    }
+    switch (status.net) {
+        case hotspot::NetState::Connected: net_dot_subject_.set(kGreen); break;
+        case hotspot::NetState::Connecting: net_dot_subject_.set(kAmber); break;
+        case hotspot::NetState::LoginFailed:
+        case hotspot::NetState::Error: net_dot_subject_.set(kRed); break;
+        default: net_dot_subject_.set(kGrey); break;
+    }
+    char slot_text[48];
+    std::snprintf(slot_text, sizeof(slot_text), "CC%d  %s", s.color_code, s.duplex ? "Duplex" : "Simplex");
+    slot_chip_subject_.set(slot_text);
+
+    // The call panel: a call in progress, or what the hotspot is doing.
+    int active_slot = 0;
+    for (int slot = 2; slot >= 1; --slot) {
+        if (status.active[slot]) active_slot = slot;
+    }
+    int link = 0;
+    if (status.modem == hotspot::ModemState::Ready && status.net == hotspot::NetState::Connected) link = 1;
+
+    if (active_slot != 0) {
+        const auto& call = status.calls[active_slot];
+        call_main_subject_.set(call.src.c_str());
+        const std::string sub = destination(call) + "   TS" + std::to_string(call.slot) + "   "
+                              + (call.network ? "Network" : "Your radio");
+        call_sub_subject_.set(sub.c_str());
+        const int seconds = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(
+                                                 std::chrono::steady_clock::now() - call.started).count());
+        call_time_subject_.set(clock_text(std::max(seconds, 0)).c_str());
+        call_tone_subject_.set(static_cast<int32_t>(call.network ? CallTone::Network : CallTone::Rf));
+        link = 2;
     } else {
-        std::snprintf(values[0], sizeof(values[0]), "%s_ MHz", model_.entry_text().c_str());
+        call_time_subject_.set("");
+        const std::string where = model::format_mhz(s.rx_frequency_hz) + "   " + s.network;
+        if (!running && status.engine != hotspot::EngineState::NeedsSetup) {
+            call_main_subject_.set("Stopped");
+            call_sub_subject_.set("Press 7 to start the hotspot");
+            call_tone_subject_.set(static_cast<int32_t>(CallTone::Idle));
+        } else if (status.engine == hotspot::EngineState::NeedsSetup) {
+            call_main_subject_.set(status.problem.c_str());
+            call_sub_subject_.set("Press 8 for Settings");
+            call_tone_subject_.set(static_cast<int32_t>(CallTone::Problem));
+        } else if (!status.problem.empty() && link == 0) {
+            const auto [main, detail] = split_problem(status.problem);
+            call_main_subject_.set(main.c_str());
+            call_sub_subject_.set(detail.empty() ? where.c_str() : detail.c_str());
+            call_tone_subject_.set(static_cast<int32_t>(CallTone::Problem));
+        } else if (link == 1) {
+            call_main_subject_.set("Listening");
+            call_sub_subject_.set(where.c_str());
+            call_tone_subject_.set(static_cast<int32_t>(CallTone::Idle));
+        } else {
+            call_main_subject_.set(status.modem == hotspot::ModemState::Ready ? "Connecting..." : "Starting...");
+            call_sub_subject_.set(where.c_str());
+            call_tone_subject_.set(static_cast<int32_t>(CallTone::Idle));
+        }
     }
-    std::snprintf(values[1], sizeof(values[1]), "%s", model_.radio_mode_name());
-    if (model_.radio_mode() == model::RadioMode::Wfm) {
-        std::snprintf(values[2], sizeof(values[2]), "Wide");
-    } else {
-        format_hz(model_.filter_bandwidth_hz(), values[2], sizeof(values[2]));
+    link_state_subject_.set(link);
+
+    // Last heard.
+    for (int row = 0; row < kHeardRows; ++row) {
+        if (row < static_cast<int>(status.heard.size())) {
+            const auto& call = status.heard[static_cast<size_t>(row)];
+            heard_src_subjects_[row].set(call.src.c_str());
+            char info[40];
+            std::snprintf(info, sizeof(info), "%s  %.0fs%s", destination(call).c_str(), call.duration_s,
+                          call.network ? "" : "  RF");
+            heard_info_subjects_[row].set(info);
+            heard_when_subjects_[row].set(ago_text(call.ended).c_str());
+        } else {
+            heard_src_subjects_[row].set("");
+            heard_info_subjects_[row].set("");
+            heard_when_subjects_[row].set("");
+        }
     }
-    format_hz(model_.tuning_step_hz(), values[3], sizeof(values[3]));
-    if (model_.squelch() == 0) {
-        std::snprintf(values[4], sizeof(values[4]), "Off");
-    } else {
-        std::snprintf(values[4], sizeof(values[4]), "S%d", model_.squelch());
-    }
-    for (int i = 0; i < model::BaseModel::kSettingRows; ++i) {
-        char title[24]{};
-        std::snprintf(title, sizeof(title), "%s %s", i == model_.selected_setting() ? ">" : " ", kTitles[i]);
-        auto& title_subject = setting_title_subjects_[static_cast<size_t>(i)];
-        auto& value_subject = setting_value_subjects_[static_cast<size_t>(i)];
-        if (std::strcmp(title_subject.value(), title) != 0) title_subject.set(title);
-        if (std::strcmp(value_subject.value(), values[i]) != 0) value_subject.set(values[i]);
-    }
-}
+    heard_empty_subject_.set(status.heard.empty() ? "No calls heard yet" : "");
 
-void BaseViewModel::increment_counter() {
-    counter_subject_.set(counter_subject_.value() + 1);
-}
-
-void BaseViewModel::decrement_counter() {
-    const auto next = counter_subject_.value() - 1;
-    counter_subject_.set(next < 0 ? 0 : next);
-}
-
-void BaseViewModel::toggle_bold_text() {
-    bold_text_subject_.toggle();
-}
-
-void BaseViewModel::toggle_info() {
-    info_visible_subject_.toggle();
-}
-
-void BaseViewModel::request_quit() {
-    quit_requested_subject_.set(true);
-}
-
-void BaseViewModel::publish_entry(const char* hint) {
-    char text[24]{};
-    std::snprintf(text, sizeof(text), "%s_", model_.entry_text().c_str());
-    if (std::strcmp(entry_subject_.value(), text) != 0) entry_subject_.set(text);
-    if (std::strcmp(entry_hint_subject_.value(), hint) != 0) entry_hint_subject_.set(hint);
-    publish_settings();
-}
-
-void BaseViewModel::entry_append(char c) {
-    model_.entry_append(c);
-    publish_entry("Enter = tune");
-}
-
-void BaseViewModel::entry_backspace() {
-    model_.entry_backspace();
-    publish_entry("Enter = tune");
-}
-
-void BaseViewModel::entry_reset() {
-    model_.entry_clear();
-    publish_entry("MHz, e.g. 98.5 or 0.909");
-}
-
-bool BaseViewModel::entry_commit() {
-    if (!model_.entry_commit()) {
-        publish_entry("Out of range (0.1 - 1766 MHz)");
-        return false;
-    }
-    model_.set_current_page(model::AppPage::Apple);
-    publish_entry("MHz, e.g. 98.5 or 0.909");
-    publish_all();
-    return true;
-}
-
-void BaseViewModel::publish_all() {
-    title_subject_.set(model_.app_title());
-    greeting_subject_.set(model_.greeting());
-    radio_mode_subject_.set(model_.radio_mode_name());
-    radio_mode_description_subject_.set(model_.radio_mode_description());
-    char text[32]{};
-    format_frequency(model_.frequency_hz(), text, sizeof(text));
-    frequency_subject_.set(text);
-    format_band_mode(model_, text, sizeof(text));
-    band_mode_subject_.set(text);
-    format_settings(model_, text, sizeof(text));
-    receiver_settings_subject_.set(text);
-    publish_settings();
-    set_radio_measurements(model_.radio_measurements());
-    dark_mode_subject_.set(model_.dark_mode());
-    current_page_subject_.set(page_to_int(model_.current_page()));
+    if (model_.current_page() == model::AppPage::Log) publish_log(status);
+    publish_info(status);
 }
 
 } // namespace viewmodel

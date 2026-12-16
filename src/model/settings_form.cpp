@@ -1,0 +1,388 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Josh Murray
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "settings_form.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+
+namespace model {
+namespace {
+
+constexpr const char* kTitles[SettingsForm::RowCount] = {
+    "Callsign", "DMR ID", "ESSID", "RX freq", "TX freq", "Mode", "Colour code", "Network",
+    "Server", "Port", "Password", "Options", "Modem", "RX offset", "TX offset", "TX level",
+};
+
+constexpr unsigned int kMinHz = 100000000U;    // 100 MHz
+constexpr unsigned int kMaxHz = 1000000000U;   // 1 GHz
+constexpr unsigned int kFrequencyStepHz = 12500U;
+constexpr int kOffsetStepHz = 50;
+constexpr int kMaxOffsetHz = 9999;
+
+std::string signed_hz(int hz) {
+    char text[16];
+    std::snprintf(text, sizeof(text), "%+d Hz", hz);
+    return text;
+}
+
+} // namespace
+
+const std::vector<NetworkPreset>& network_presets() {
+    static const std::vector<NetworkPreset> presets = {
+        {"BrandMeister", "2341.master.brandmeister.network", 62031},
+        {"TGIF", "tgif.network", 62031},
+        {"Custom", "", 62031},
+    };
+    return presets;
+}
+
+unsigned int parse_mhz(const std::string& text) {
+    if (text.empty()) return 0U;
+    unsigned long long whole = 0;
+    unsigned long long fraction = 0;
+    int fraction_digits = 0;
+    bool point = false;
+    for (char c : text) {
+        if (c == '.') {
+            if (point) return 0U;
+            point = true;
+        } else if (c >= '0' && c <= '9') {
+            if (point) {
+                if (fraction_digits >= 6) continue;   // finer than 1 Hz
+                fraction = fraction * 10 + static_cast<unsigned>(c - '0');
+                ++fraction_digits;
+            } else {
+                whole = whole * 10 + static_cast<unsigned>(c - '0');
+                if (whole > 10000) return 0U;
+            }
+        } else {
+            return 0U;
+        }
+    }
+    while (fraction_digits < 6) {
+        fraction *= 10;
+        ++fraction_digits;
+    }
+    const unsigned long long hz = whole * 1000000ULL + fraction;
+    if (hz < kMinHz || hz > kMaxHz) return 0U;
+    return static_cast<unsigned int>(hz);
+}
+
+std::string format_mhz(unsigned int hz) {
+    char text[24];
+    std::snprintf(text, sizeof(text), "%u.%04u MHz", hz / 1000000U, (hz % 1000000U) / 100U);
+    return text;
+}
+
+void SettingsForm::open(const hotspot::Settings& settings, std::vector<std::pair<std::string, std::string>> modems) {
+    settings_ = settings;
+    modems_ = std::move(modems);
+    // Keep a port that is set but not plugged in right now, so it can still be chosen.
+    if (settings_.modem_port != "auto") {
+        const bool listed = std::any_of(modems_.begin(), modems_.end(),
+                                        [&](const auto& m) { return m.first == settings_.modem_port; });
+        if (!listed) modems_.insert(modems_.begin(), {settings_.modem_port, settings_.modem_port + " (absent)"});
+    }
+    editing_ = false;
+    changed_ = false;
+    buffer_.clear();
+}
+
+void SettingsForm::select(int direction) {
+    if (editing_) return;
+    selected_ = (selected_ + direction + RowCount) % RowCount;
+    // TX frequency follows RX on a simplex hotspot: skip it.
+    if (selected_ == TxFrequency && !settings_.duplex) {
+        selected_ = (selected_ + direction + RowCount) % RowCount;
+    }
+}
+
+bool SettingsForm::is_text_row(int row) const {
+    switch (row) {
+        case Callsign:
+        case DmrId:
+        case RxFrequency:
+        case TxFrequency:
+        case Server:
+        case Port:
+        case Password:
+        case Options:
+        case RxOffset:
+        case TxOffset:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool SettingsForm::adjust(int direction) {
+    if (editing_) return false;
+    auto& s = settings_;
+    switch (selected_) {
+        case Essid:
+            s.essid = (s.essid + direction + 100) % 100;
+            break;
+        case RxFrequency: {
+            const long long hz = static_cast<long long>(s.rx_frequency_hz) + direction * static_cast<long long>(kFrequencyStepHz);
+            if (hz < kMinHz || hz > kMaxHz) return false;
+            s.rx_frequency_hz = static_cast<unsigned int>(hz);
+            if (!s.duplex) s.tx_frequency_hz = s.rx_frequency_hz;
+            break;
+        }
+        case TxFrequency: {
+            const long long hz = static_cast<long long>(s.tx_frequency_hz) + direction * static_cast<long long>(kFrequencyStepHz);
+            if (hz < kMinHz || hz > kMaxHz) return false;
+            s.tx_frequency_hz = static_cast<unsigned int>(hz);
+            break;
+        }
+        case Duplex:
+            s.duplex = !s.duplex;
+            if (!s.duplex) s.tx_frequency_hz = s.rx_frequency_hz;
+            break;
+        case ColorCode:
+            s.color_code = (s.color_code + direction + 16) % 16;
+            break;
+        case Network: {
+            const auto& presets = network_presets();
+            const int count = static_cast<int>(presets.size());
+            int index = count - 1;
+            for (int i = 0; i < count; ++i) {
+                if (s.network == presets[i].name) index = i;
+            }
+            index = (index + direction + count) % count;
+            s.network = presets[index].name;
+            if (presets[index].server[0] != '\0') {
+                s.server = presets[index].server;
+                s.port = presets[index].port;
+            }
+            break;
+        }
+        case Modem: {
+            // "auto" first, then each port found.
+            const int count = static_cast<int>(modems_.size()) + 1;
+            int index = 0;
+            for (int i = 0; i < static_cast<int>(modems_.size()); ++i) {
+                if (modems_[i].first == s.modem_port) index = i + 1;
+            }
+            index = (index + direction + count) % count;
+            s.modem_port = index == 0 ? "auto" : modems_[index - 1].first;
+            break;
+        }
+        case RxOffset:
+            s.rx_offset_hz = std::clamp(s.rx_offset_hz + direction * kOffsetStepHz, -kMaxOffsetHz, kMaxOffsetHz);
+            break;
+        case TxOffset:
+            s.tx_offset_hz = std::clamp(s.tx_offset_hz + direction * kOffsetStepHz, -kMaxOffsetHz, kMaxOffsetHz);
+            break;
+        case TxLevel:
+            s.tx_level = std::clamp(s.tx_level + direction * 5, 0, 100);
+            break;
+        default:
+            return false;
+    }
+    changed_ = true;
+    return true;
+}
+
+std::string SettingsForm::raw_value(int row) const {
+    const auto& s = settings_;
+    switch (row) {
+        case Callsign: return s.callsign;
+        case DmrId: return s.dmr_id ? std::to_string(s.dmr_id) : std::string();
+        case RxFrequency: return std::to_string(s.rx_frequency_hz / 1000000U) + "." + [&] {
+            char f[8];
+            std::snprintf(f, sizeof(f), "%04u", (s.rx_frequency_hz % 1000000U) / 100U);
+            return std::string(f);
+        }();
+        case TxFrequency: return std::to_string(s.tx_frequency_hz / 1000000U) + "." + [&] {
+            char f[8];
+            std::snprintf(f, sizeof(f), "%04u", (s.tx_frequency_hz % 1000000U) / 100U);
+            return std::string(f);
+        }();
+        case Server: return s.server;
+        case Port: return std::to_string(s.port);
+        case Password: return s.password;
+        case Options: return s.options;
+        case RxOffset: return std::to_string(s.rx_offset_hz);
+        case TxOffset: return std::to_string(s.tx_offset_hz);
+        default: return {};
+    }
+}
+
+bool SettingsForm::begin_edit() {
+    if (editing_ || !is_text_row(selected_)) return false;
+    editing_ = true;
+    // A password is typed afresh rather than shown.
+    buffer_ = selected_ == Password ? std::string() : raw_value(selected_);
+    return true;
+}
+
+void SettingsForm::type(char c) {
+    if (!editing_ || buffer_.size() >= 64) return;
+    switch (selected_) {
+        case Callsign:
+            if (std::isalnum(static_cast<unsigned char>(c)) && buffer_.size() < 8) {
+                buffer_ += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            }
+            break;
+        case DmrId:
+            if (std::isdigit(static_cast<unsigned char>(c)) && buffer_.size() < 7) buffer_ += c;
+            break;
+        case Port:
+            if (std::isdigit(static_cast<unsigned char>(c)) && buffer_.size() < 5) buffer_ += c;
+            break;
+        case RxFrequency:
+        case TxFrequency:
+            if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') buffer_ += c;
+            break;
+        case RxOffset:
+        case TxOffset:
+            if (std::isdigit(static_cast<unsigned char>(c)) || (c == '-' && buffer_.empty())) {
+                if (buffer_.size() < 5) buffer_ += c;
+            }
+            break;
+        case Server:
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-') {
+                buffer_ += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            break;
+        default:   // password, options: anything printable
+            if (c >= 32 && c < 127) buffer_ += c;
+            break;
+    }
+}
+
+void SettingsForm::backspace() {
+    if (editing_ && !buffer_.empty()) buffer_.pop_back();
+}
+
+void SettingsForm::cancel_edit() {
+    editing_ = false;
+    buffer_.clear();
+}
+
+std::string SettingsForm::commit_edit() {
+    if (!editing_) return {};
+    auto& s = settings_;
+    const std::string text = buffer_;
+    switch (selected_) {
+        case Callsign:
+            if (text.size() < 3) return "Callsign is too short";
+            s.callsign = text;
+            break;
+        case DmrId: {
+            const unsigned long id = std::strtoul(text.c_str(), nullptr, 10);
+            if (text.size() < 6 || id < 100000UL || id > 9999999UL) return "DMR ID is 7 digits";
+            s.dmr_id = static_cast<uint32_t>(id);
+            break;
+        }
+        case RxFrequency:
+        case TxFrequency: {
+            const unsigned int hz = parse_mhz(text);
+            if (hz == 0U) return "Type MHz, e.g. 430.0125";
+            if (selected_ == RxFrequency) {
+                s.rx_frequency_hz = hz;
+                if (!s.duplex) s.tx_frequency_hz = hz;
+            } else {
+                s.tx_frequency_hz = hz;
+            }
+            break;
+        }
+        case Server:
+            if (text.empty()) return "Server can't be empty";
+            s.server = text;
+            s.network = "Custom";
+            for (const auto& preset : network_presets()) {
+                if (text == preset.server) s.network = preset.name;
+            }
+            break;
+        case Port: {
+            const unsigned long port = std::strtoul(text.c_str(), nullptr, 10);
+            if (port == 0UL || port > 65535UL) return "Port is 1 to 65535";
+            s.port = static_cast<uint16_t>(port);
+            break;
+        }
+        case Password:
+            if (text.empty()) {   // nothing typed: keep the old one
+                cancel_edit();
+                return {};
+            }
+            s.password = text;
+            break;
+        case Options:
+            s.options = text;
+            break;
+        case RxOffset:
+        case TxOffset: {
+            const long hz = std::strtol(text.c_str(), nullptr, 10);
+            if (text.empty() || text == "-" || hz < -kMaxOffsetHz || hz > kMaxOffsetHz) return "Offset is -9999 to 9999 Hz";
+            (selected_ == RxOffset ? s.rx_offset_hz : s.tx_offset_hz) = static_cast<int>(hz);
+            break;
+        }
+        default:
+            break;
+    }
+    editing_ = false;
+    buffer_.clear();
+    changed_ = true;
+    return {};
+}
+
+const char* SettingsForm::title(int row) const {
+    return (row >= 0 && row < RowCount) ? kTitles[row] : "";
+}
+
+std::string SettingsForm::value(int row) const {
+    if (editing_ && row == selected_) {
+        return (row == Password ? std::string(buffer_.size(), '*') : buffer_) + "_";
+    }
+    const auto& s = settings_;
+    switch (row) {
+        case Callsign: return s.callsign.empty() ? "not set" : s.callsign;
+        case DmrId: return s.dmr_id ? std::to_string(s.dmr_id) : "not set";
+        case Essid: {
+            if (s.essid == 0) return "None";
+            char text[8];
+            std::snprintf(text, sizeof(text), "%02d", s.essid);
+            return text;
+        }
+        case RxFrequency: return format_mhz(s.rx_frequency_hz);
+        case TxFrequency: return s.duplex ? format_mhz(s.tx_frequency_hz) : "Same as RX";
+        case Duplex: return s.duplex ? "Duplex" : "Simplex";
+        case ColorCode: return std::to_string(s.color_code);
+        case Network: return s.network;
+        case Server: return s.server.empty() ? "not set" : s.server;
+        case Port: return std::to_string(s.port);
+        case Password: return s.password.empty() ? "not set" : "******";
+        case Options: return s.options.empty() ? "none" : s.options;
+        case Modem: {
+            if (s.modem_port == "auto") return "Auto";
+            for (const auto& modem : modems_) {
+                if (modem.first == s.modem_port) return modem.second;
+            }
+            return s.modem_port;
+        }
+        case RxOffset: return signed_hz(s.rx_offset_hz);
+        case TxOffset: return signed_hz(s.tx_offset_hz);
+        case TxLevel: return std::to_string(s.tx_level) + "%";
+        default: return {};
+    }
+}
+
+const char* SettingsForm::hint() const {
+    if (editing_) return "Type   ENTER save   ESC cancel";
+    if (is_text_row(selected_)) {
+        const bool steps = selected_ == RxFrequency || selected_ == TxFrequency || selected_ == RxOffset
+                        || selected_ == TxOffset;
+        return steps ? "F/X row   Z/C step   ENTER type   ESC done" : "F/X row   ENTER edit   ESC done";
+    }
+    return "F/X row   Z/C change   ESC done";
+}
+
+} // namespace model

@@ -6,9 +6,10 @@
 
 #include "screen_manager.h"
 
-#include "apple_screen.h"
-#include "butter_screen.h"
-#include "receiver_screen.h"
+#include "info_screen.h"
+#include "log_screen.h"
+#include "settings_screen.h"
+#include "status_screen.h"
 
 namespace app {
 namespace {
@@ -54,15 +55,22 @@ void ScreenManager::start() {
                                                          nullptr);
 }
 
-void ScreenManager::show_apple_screen() {
-    load_screen(std::make_unique<screen::ReceiverScreen>(view_model_, assets_));
-    loaded_page_ = model::AppPage::Apple;
-    has_loaded_page_ = true;
-}
-
-void ScreenManager::show_butter_screen() {
-    load_screen(std::make_unique<screen::ButterScreen>(view_model_, assets_));
-    loaded_page_ = model::AppPage::Butter;
+void ScreenManager::show_page(model::AppPage page) {
+    switch (page) {
+        case model::AppPage::Log:
+            load_screen(std::make_unique<screen::LogScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Info:
+            load_screen(std::make_unique<screen::InfoScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Settings:
+            load_screen(std::make_unique<screen::SettingsScreen>(view_model_, assets_));
+            break;
+        default:
+            load_screen(std::make_unique<screen::StatusScreen>(view_model_, assets_));
+            break;
+    }
+    loaded_page_ = page;
     has_loaded_page_ = true;
 }
 
@@ -83,12 +91,7 @@ void ScreenManager::flush_requested_page() {
         return;
     }
 
-    if (requested_page_ == model::AppPage::Butter) {
-        show_butter_screen();
-        return;
-    }
-
-    show_apple_screen();
+    show_page(requested_page_);
 }
 
 lv_obj_t* ScreenManager::current_screen() const {

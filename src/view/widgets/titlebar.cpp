@@ -187,13 +187,14 @@ void TitleBar::refresh_device_status() {
 }
 
 void TitleBar::refresh_radio_status() {
-    const auto state = static_cast<model::RadioConnectionState>(
-        lv_subject_get_int(view_model_.radio_connection_state_subject()));
-    const char* glyph = kRadioDisconnected;
+    // The hotspot's link: grey while down, green when modem and network are up, red during a call.
+    const int32_t state = lv_subject_get_int(view_model_.link_state_subject());
+    const char* glyph = state == 0 ? kRadioDisconnected : kRadioReceiving;
     lv_color_t color = lv_color_hex(0x808080);
-    if (state == model::RadioConnectionState::Receiving) {
-        glyph = kRadioReceiving;
+    if (state == 1) {
         color = lv_color_hex(0x20a050);
+    } else if (state == 2) {
+        color = lv_color_hex(0xe05050);
     }
     lv_label_set_text(radio_status_label_, glyph);
     lv_obj_set_style_text_color(radio_status_label_, color, 0);

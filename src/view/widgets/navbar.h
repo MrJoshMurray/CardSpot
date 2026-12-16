@@ -28,26 +28,22 @@ public:
 
 private:
     void create_icon_buttons();
-    void create_shortcut_hints();
     void update_icon_buttons();
 
-    static void toggle_theme_cb(lv_event_t* event);
-    static void toggle_page_cb(lv_event_t* event);
-    static void cycle_band_cb(lv_event_t* event);
-    static void select_next_mode_cb(lv_event_t* event);
-    static void select_previous_mode_cb(lv_event_t* event);
-    static void cycle_bandwidth_cb(lv_event_t* event);
-    static void cycle_step_cb(lv_event_t* event);
+    static void status_cb(lv_event_t* event);
+    static void log_cb(lv_event_t* event);
+    static void info_cb(lv_event_t* event);
+    static void toggle_cb(lv_event_t* event);
+    static void settings_cb(lv_event_t* event);
     static void update_icons_cb(lv_observer_t* observer, lv_subject_t* subject);
 
     viewmodel::BaseViewModel& view_model_;
     app::AssetManager& assets_;
     std::array<std::unique_ptr<IconButton>, 5> icon_buttons_;
-    std::array<lv_obj_t*, 2> shortcut_key_labels_{};
     const lv_font_t* icon_font_{nullptr};
-    lv_obj_t* shortcut_bar_{nullptr};
     lv_observer_t* page_observer_{nullptr};
     lv_observer_t* theme_observer_{nullptr};
+    lv_observer_t* running_observer_{nullptr};
 };
 
 } // namespace view::widgets

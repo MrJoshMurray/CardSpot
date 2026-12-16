@@ -1,0 +1,463 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Josh Murray
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "hotspot_engine.h"
+
+#include "DMRDirectNetwork.h"
+#include "Log.h"
+#include "MMDVM-Host.h"
+#include "MQTTConnection.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+
+// In MMDVM-Host.cpp (built with MMDVM_EMBEDDED). VERSION is defined by its Version.h.
+extern const char* VERSION;
+void MMDVMHostRequestStop();
+void MMDVMHostResetStop();
+
+namespace {
+
+// What the DMR network factory below needs from the settings of the run in progress.
+std::mutex g_network_mutex;
+hotspot::Settings g_network_settings;
+
+bool contains(const std::string& text, const char* part) {
+    return text.find(part) != std::string::npos;
+}
+
+} // namespace
+
+// Called by MMDVMHost (MMDVM-Host.cpp, createDMRNetwork) on the host thread: a direct Homebrew login to the master.
+CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string& address, unsigned short port, const std::string& localAddress,
+                                       unsigned short localPort, unsigned int id, bool duplex, bool slot1, bool slot2,
+                                       bool debug) {
+    hotspot::Settings settings;
+    {
+        std::lock_guard<std::mutex> lock(g_network_mutex);
+        settings = g_network_settings;
+    }
+
+    LogInfo("    Type: Direct (to the master)");
+    auto* network = new CDMRDirectNetwork(address, port, localAddress, localPort, id, settings.password, duplex,
+                                          VERSION, slot1, slot2, debug);
+    network->setOptions(settings.options);
+    network->setConfig(settings.callsign, settings.rx_frequency_hz, settings.tx_frequency_hz, 1U,
+                       static_cast<unsigned int>(settings.color_code), 0.0f, 0.0f, 0, "", "Cardputer Zero", "");
+    return network;
+}
+
+namespace hotspot {
+
+Engine::Engine() = default;
+
+Engine::~Engine() {
+    stop();
+}
+
+void Engine::event_sink(const char* topic, const char* text, void* context) {
+    auto* engine = static_cast<Engine*>(context);
+    if (engine && topic && text) {
+        engine->post(topic, text);
+    }
+}
+
+void Engine::post(const char* topic, const std::string& text) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (pending_.size() < 2000) {
+        pending_.push_back({topic, text});
+    }
+}
+
+void Engine::start(const Settings& settings, const std::string& ini_path, const std::string& id_file) {
+    stop();
+
+    status_.problem.clear();
+    status_.active = {};
+    status_.modem = ModemState::Unknown;
+    status_.net = NetState::Off;
+    status_.mode = "idle";
+
+    const std::string why = validate(settings);
+    if (!why.empty()) {
+        status_.engine = EngineState::NeedsSetup;
+        status_.problem = why;
+        ++status_.revision;
+        return;
+    }
+
+    started_ = true;
+    stop_ = false;
+
+    if (demo_) {
+        demo_start_ = std::chrono::steady_clock::now();
+        demo_step_ = 0;
+        status_.engine = EngineState::Starting;
+        ++status_.revision;
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(g_network_mutex);
+        g_network_settings = settings;
+    }
+    MMDVMHostSetEventSink(&Engine::event_sink, this);
+    status_.engine = EngineState::Starting;
+    ++status_.revision;
+    thread_ = std::thread(&Engine::run_thread, this, settings, ini_path, id_file);
+}
+
+void Engine::stop() {
+    if (!started_) {
+        return;
+    }
+    stop_ = true;
+    MMDVMHostRequestStop();
+    if (thread_.joinable()) {
+        thread_.join();
+    }
+    MMDVMHostSetEventSink(nullptr, nullptr);
+    poll();
+    started_ = false;
+    status_.engine = EngineState::Stopped;
+    status_.modem = ModemState::Unknown;
+    status_.net = NetState::Off;
+    status_.active = {};
+    status_.mode = "idle";
+    ++status_.revision;
+}
+
+bool Engine::wait_or_stop(int milliseconds) {
+    for (int waited = 0; waited < milliseconds && !stop_; waited += 100) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return stop_;
+}
+
+void Engine::run_thread(Settings settings, std::string ini_path, std::string id_file) {
+    while (!stop_) {
+        const std::string port = choose_modem(settings.modem_port);
+        if (port.empty()) {
+            post("app", "nomodem");
+            if (wait_or_stop(3000)) break;
+            continue;
+        }
+
+        std::string error;
+        if (!write_ini(ini_path, settings, port, id_file, error)) {
+            post("app", "problem:" + error);
+            if (wait_or_stop(5000)) break;
+            continue;
+        }
+
+        post("app", "starting:" + port);
+        MMDVMHostResetStop();
+        if (stop_) break;
+        {
+            CMMDVMHost host(ini_path);
+            host.run();
+        }
+        ::LogFinalise();
+
+        if (stop_) break;
+        post("app", "ended");
+        if (wait_or_stop(5000)) break;
+    }
+}
+
+std::vector<ModemPort> Engine::find_modems() {
+    std::vector<ModemPort> ports;
+    std::error_code ec;
+
+    const std::filesystem::path by_id("/dev/serial/by-id");
+    if (std::filesystem::is_directory(by_id, ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(by_id, ec)) {
+            const std::string name = entry.path().filename().string();
+            std::string label = name;
+            if (label.rfind("usb-", 0) == 0) label = label.substr(4);
+            const auto cut = label.find('_');
+            if (cut != std::string::npos) label = label.substr(0, cut);
+            ports.push_back({entry.path().string(), label});
+        }
+    }
+
+    // Ports without a by-id name (or a system without udev's links).
+    if (ports.empty()) {
+        for (const char* prefix : {"/dev/ttyACM", "/dev/ttyUSB"}) {
+            for (int index = 0; index < 8; ++index) {
+                const std::string path = std::string(prefix) + std::to_string(index);
+                if (std::filesystem::exists(path, ec)) {
+                    ports.push_back({path, path.substr(5)});
+                }
+            }
+        }
+    }
+
+    // The bridge first, then anything that looks like an MMDVM modem.
+    auto rank = [](const ModemPort& port) {
+        if (contains(port.path, "BRIDGE")) return 0;
+        if (contains(port.path, "MMDVM") || contains(port.path, "STM")) return 1;
+        return 2;
+    };
+    std::stable_sort(ports.begin(), ports.end(),
+                     [&](const ModemPort& a, const ModemPort& b) { return rank(a) < rank(b); });
+    return ports;
+}
+
+std::string Engine::choose_modem(const std::string& setting) {
+    if (!setting.empty() && setting != "auto") {
+        std::error_code ec;
+        return std::filesystem::exists(setting, ec) ? setting : std::string();
+    }
+    const auto ports = find_modems();
+    return ports.empty() ? std::string() : ports.front().path;
+}
+
+void Engine::poll() {
+    if (demo_) {
+        if (started_) demo_tick();
+        return;
+    }
+
+    std::vector<Message> messages;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        messages.swap(pending_);
+    }
+    for (const auto& message : messages) {
+        apply(message);
+    }
+    if (!messages.empty()) {
+        ++status_.revision;
+    }
+}
+
+void Engine::apply(const Message& message) {
+    if (message.topic == "log") {
+        apply_log(message.text);
+    } else if (message.topic == "json") {
+        apply_json(message.text);
+    } else if (message.topic == "app") {
+        apply_app(message.text);
+    }
+}
+
+void Engine::apply_app(const std::string& text) {
+    if (text == "nomodem") {
+        status_.engine = EngineState::Retrying;
+        status_.modem = ModemState::NotFound;
+        status_.net = NetState::Off;
+        status_.problem = "No modem found: plug in the bridge";
+    } else if (text.rfind("starting:", 0) == 0) {
+        status_.engine = EngineState::Starting;
+        status_.modem = ModemState::Opening;
+        status_.modem_port = text.substr(9);
+        status_.problem.clear();
+    } else if (text == "ended") {
+        status_.engine = EngineState::Retrying;
+        status_.net = NetState::Off;
+        status_.active = {};
+        if (status_.problem.empty()) status_.problem = "Host stopped: retrying";
+    } else if (text.rfind("problem:", 0) == 0) {
+        status_.engine = EngineState::Retrying;
+        status_.problem = text.substr(8);
+    }
+}
+
+void Engine::apply_log(const std::string& line) {
+    // MMDVMHost's lines are "L: YYYY-MM-DD HH:MM:SS.mmm text" with the time in UTC.
+    std::string shown = line;
+    std::string body = line;
+    if (line.size() > 27 && line[1] == ':') {
+        shown = line.substr(0, 1) + " " + line.substr(14, 8) + " " + line.substr(27);
+        body = line.substr(27);
+    }
+    status_.log.push_back(shown);
+    while (status_.log.size() > kMaxLog) status_.log.pop_front();
+
+    const char level = line.empty() ? ' ' : line[0];
+
+    if (contains(body, "MMDVM protocol version: ")) {
+        if (contains(body, "unsupported")) {
+            status_.modem = ModemState::Error;
+            status_.problem = "Modem not supported: update its firmware";
+        } else {
+            status_.modem = ModemState::Ready;
+            status_.engine = EngineState::Running;
+            const auto at = body.find("description: ");
+            status_.modem_description = at == std::string::npos ? std::string() : body.substr(at + 13);
+            status_.problem.clear();
+        }
+    } else if (contains(body, "Unable to read the firmware version")) {
+        status_.modem = ModemState::Error;
+        status_.problem = "Modem not answering: check the hat and bridge";
+    } else if (contains(body, "Cannot open device") || (body.rfind("Cannot ", 0) == 0 && contains(body, "/dev/"))) {
+        status_.modem = ModemState::Error;
+        status_.problem = "Can't open the modem: check the port";
+    } else if (contains(body, "Opening DMR Network")) {
+        status_.net = NetState::Connecting;
+    } else if (contains(body, "Logged into the master successfully")) {
+        status_.net = NetState::Connected;
+        if (status_.modem == ModemState::Ready) status_.problem.clear();
+    } else if (contains(body, "Login to the master has failed")) {
+        status_.net = NetState::LoginFailed;
+        status_.problem = "Login refused: check the ID and password";
+    } else if (contains(body, "Unable to resolve the address")) {
+        status_.net = NetState::Error;
+        status_.problem = "Can't find the server: no internet?";
+    } else if (contains(body, "timed out") || contains(body, "Socket has failed")
+               || contains(body, "Master is closing down")) {
+        status_.net = NetState::Connecting;
+    } else if (contains(body, "Closing DMR Network")) {
+        status_.net = NetState::Off;
+    } else if (level == 'E' || level == 'F') {
+        status_.problem = body.substr(0, 60);
+    }
+}
+
+void Engine::apply_json(const std::string& text) {
+    const auto json = nlohmann::json::parse(text, nullptr, false);
+    if (json.is_discarded() || !json.is_object()) {
+        return;
+    }
+
+    if (json.contains("MMDVM")) {
+        const auto& mmdvm = json["MMDVM"];
+        if (mmdvm.contains("mode") && mmdvm["mode"].is_string()) {
+            status_.mode = mmdvm["mode"].get<std::string>();
+            if (status_.mode == "error") {
+                status_.modem = ModemState::Error;
+                status_.problem = "Modem error: see the log";
+            } else if (status_.modem == ModemState::Error && status_.mode == "idle") {
+                status_.modem = ModemState::Ready;
+                status_.problem.clear();
+            }
+        }
+        return;
+    }
+
+    if (json.contains("BER")) {
+        const auto& ber = json["BER"];
+        const int slot = ber.value("slot", 0);
+        if (slot >= 1 && slot <= 2 && status_.active[slot] && ber.contains("value") && ber["value"].is_number()) {
+            status_.calls[slot].ber = ber["value"].get<float>();
+        }
+        return;
+    }
+
+    if (!json.contains("DMR")) {
+        return;
+    }
+    const auto& dmr = json["DMR"];
+    const int slot = dmr.value("slot", 0);
+    if (slot < 1 || slot > 2) {
+        return;
+    }
+    const std::string action = dmr.value("action", "");
+
+    if (action == "start" || action == "late_entry") {
+        Call call;
+        call.slot = slot;
+        call.network = dmr.value("source", "") == "network";
+        call.src_id = static_cast<uint32_t>(dmr.value("src_id", 0));
+        call.src = dmr.value("src_info", "");
+        if (call.src.empty()) call.src = std::to_string(call.src_id);
+        call.group = dmr.value("group", "yes") == "yes";
+        call.dst_id = static_cast<uint32_t>(dmr.value("dst_id", 0));
+        call.started = std::chrono::steady_clock::now();
+        status_.calls[slot] = call;
+        status_.active[slot] = true;
+    } else if (action == "end" || action == "lost" || action == "timeout") {
+        finish_call(slot, dmr.value("duration", 0.0f), dmr.value("ber", 0.0f), dmr.value("loss", 0.0f));
+    }
+}
+
+void Engine::finish_call(int slot, float duration, float ber, float loss) {
+    if (!status_.active[slot]) {
+        return;
+    }
+    Call call = status_.calls[slot];
+    status_.active[slot] = false;
+    if (duration <= 0.0f) {
+        duration = std::chrono::duration<float>(std::chrono::steady_clock::now() - call.started).count();
+    }
+    call.duration_s = duration;
+    call.ber = ber;
+    call.loss = loss;
+    call.ended = std::chrono::system_clock::now();
+
+    // One line per station and talkgroup: a new call replaces the older line.
+    auto& heard = status_.heard;
+    heard.erase(std::remove_if(heard.begin(), heard.end(),
+                               [&](const Call& old) {
+                                   return old.src_id == call.src_id && old.dst_id == call.dst_id
+                                       && old.group == call.group;
+                               }),
+                heard.end());
+    heard.push_front(call);
+    while (heard.size() > kMaxHeard) heard.pop_back();
+}
+
+void Engine::demo_tick() {
+    const auto now = std::chrono::steady_clock::now();
+    const auto seconds = std::chrono::duration<float>(now - demo_start_).count();
+
+    if (demo_step_ == 0) {
+        status_.engine = EngineState::Running;
+        status_.modem = ModemState::Ready;
+        status_.net = NetState::Connected;
+        status_.modem_port = "/dev/serial/by-id/usb-ESP32-S3-BRIDGE_ESP32-S3-BRIDGE_DEMO-if00";
+        status_.modem_description = "MMDVM_HS_Dual_Hat-v1.6.1 (demo)";
+        status_.mode = "DMR";
+        const auto ago = [](int minutes) {
+            return std::chrono::system_clock::now() - std::chrono::minutes(minutes);
+        };
+        status_.heard.clear();
+        const struct { const char* src; uint32_t id; uint32_t tg; bool net; float dur; float ber; int ago; } heard[] = {
+            {"M0XYZ", 2340001, 2350, true, 12.4f, 0.0f, 1},
+            {"2E0ABC", 2340002, 2350, false, 6.2f, 0.4f, 3},
+            {"G4DEF", 2340003, 91, true, 41.0f, 0.0f, 7},
+            {"MW0GHI", 2340004, 2355, true, 8.8f, 0.0f, 15},
+        };
+        for (const auto& entry : heard) {
+            Call call;
+            call.slot = 2;
+            call.src = entry.src;
+            call.src_id = entry.id;
+            call.dst_id = entry.tg;
+            call.network = entry.net;
+            call.duration_s = entry.dur;
+            call.ber = entry.ber;
+            call.ended = ago(entry.ago);
+            status_.heard.push_back(call);
+        }
+        Call live;
+        live.slot = 2;
+        live.network = true;
+        live.src = "GM4JKL";
+        live.src_id = 2340005;
+        live.dst_id = 2350;
+        live.started = now - std::chrono::seconds(4);
+        status_.calls[2] = live;
+        status_.active[2] = true;
+        status_.log = {
+            "M 18:00:01 MMDVM-Host-20261028 is starting",
+            "I 18:00:01 Opening the MMDVM",
+            "I 18:00:02 MMDVM protocol version: 1, description: MMDVM_HS_Dual_Hat-v1.6.1 (demo)",
+            "M 18:00:02 DMR, Opening DMR Network (direct to the master)",
+            "M 18:00:03 DMR, Logged into the master successfully",
+            "M 18:00:41 DMR Slot 2, received network voice header from GM4JKL to TG 2350",
+        };
+        demo_step_ = 1;
+        ++status_.revision;
+    }
+    (void)seconds;
+}
+
+} // namespace hotspot

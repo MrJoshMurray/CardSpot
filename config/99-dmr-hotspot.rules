@@ -1,0 +1,7 @@
+# DMR Hotspot: lets the app open the modem without root.
+# ESP32-S3-BRIDGE (Espressif VID, the bridge's default PID)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="4001", MODE="0666"
+# RP2350 bridge (MMDVM_HS_HAT_BLUETOOTH)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", MODE="0666"
+# STM32 USB modems (MMDVM boards with a native USB port)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", MODE="0666"
