@@ -35,8 +35,15 @@ public:
         RxOffset,
         TxOffset,
         TxLevel,
+        DmrEnabled,
+        P25Enabled,
+        P25Nac,
+        P25Talkgroup,
         RowCount,
     };
+
+    // The rows shown, in order: those for a mode that is off (and TX freq on simplex) are left out.
+    std::vector<int> rows() const;
 
     // Starts editing a copy of these settings. modems: (path, label) pairs for the Modem row.
     void open(const hotspot::Settings& settings, std::vector<std::pair<std::string, std::string>> modems);
@@ -44,7 +51,8 @@ public:
     const hotspot::Settings& settings() const { return settings_; }
     bool changed() const { return changed_; }
 
-    int selected() const { return selected_; }
+    int selected() const { return selected_; }   // a Row
+    int selected_index() const;                   // its place in rows()
     void select(int direction);
 
     // Left/right: steps a cycle or number row. Returns false if the row has no steps.

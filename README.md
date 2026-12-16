@@ -1,11 +1,13 @@
 # CardSpot
 
-A DMR hotspot for the **Cardputer Zero**. It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host) inside the
-app and logs straight in to a DMR master (BrandMeister, TGIF, or any Homebrew server) over WiFi or Ethernet. The modem is
+A DMR and P25 hotspot for the **Cardputer Zero**. It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host)
+and [P25Gateway](https://github.com/g4klx/P25Clients) inside the app. DMR logs straight in to a DMR master (BrandMeister,
+TGIF, or any Homebrew server); P25 links to P25 reflectors. It works over WiFi or Ethernet. The modem is
 an MMDVM_HS hat on an [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE) board, plugged into one of
 the Cardputer's USB ports. You need an amateur radio licence to transmit.
 
-The hotspot runs while the app is open and stops when you exit. It is DMR only.
+The hotspot runs while the app is open and stops when you exit. DMR and P25 can be on together; the hat switches to
+whichever mode is in use.
 
 ![Status](screenshot/cardspot-status.png) ![Settings](screenshot/cardspot-settings.png)
 
@@ -47,16 +49,32 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | Options | Sent to the master after login. Some masters (FreeDMR, for one) read static talkgroups from it. |
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
 | RX / TX offset, TX level | Hat calibration, as on Pi-Star. |
+| DMR, P25 | Each mode on or off. A mode's own rows are hidden while it is off. |
+| P25 NAC | 3 hex digits (293 by default); your radio's must match. |
+| P25 talkgroup | A reflector to stay linked to. None: transmit on a talkgroup from your radio and the gateway links to it. |
+
+## P25 reflectors
+
+P25Gateway needs a list of reflectors, and CardSpot does not ship one. Put either or both in `~/.config/cardspot/`:
+
+- **`P25Hosts.json`**: the standard list from DVRef (the file WPSD and Pi-Star use). Copy one from a hotspot you have, or
+  download it with your own access to a hostfile service. The gateway re-reads it every hour.
+- **`P25HostsPrivate.txt`**: one reflector per line, `talkgroup address port`, for example `10200 p25.example.org 41000`.
+  CardSpot creates it the first time, with a short note at the top.
+
+The Info page shows the linked talkgroup and how many reflectors the gateway loaded.
 
 Files live in `~/.config/cardspot/`: `settings.conf`, and the `MMDVM-Host.ini` made from it each time the hotspot
 starts. A `DMRIds.dat` placed there replaces the copy that ships with the app (used to show callsigns).
 
 ## How it works
 
-`third_party/MMDVMHost` is MMDVMHost at upstream commit `deb5efe`, with Matthew's direct master login added. The app
-builds it as a library and runs it on a thread; its log lines and JSON events come straight back into the app instead
-of going to an MQTT broker. [README-CardSpot.md](third_party/MMDVMHost/README-CardSpot.md) lists every change
-made to the upstream files.
+`third_party/MMDVMHost` is MMDVMHost at upstream commit `deb5efe`, with Matthew's direct master login added.
+`third_party/P25Gateway` is P25Gateway at `0e549af`. The app builds each as a library and runs it on its own thread;
+their log lines and JSON events come straight back into the app instead of going to an MQTT broker. Every class in
+P25Gateway gets a `p25gw_` prefix at compile time, so its `CConf`, `CLog` and so on cannot clash with MMDVMHost's.
+[MMDVMHost changes](third_party/MMDVMHost/README-CardSpot.md) and
+[P25Gateway changes](third_party/P25Gateway/README-CardSpot.md) list every edit made to upstream files.
 
 The package installs a udev rule so the app can open the bridge (and other MMDVM USB modems) without root.
 
@@ -82,8 +100,9 @@ cmake --workflow --preset cp0-cross-package
 
 ## Testing without hardware
 
-`tools/test/` has a fake MMDVM modem on a pseudo-terminal and a fake DMR master on 127.0.0.1 that accepts any login
-and sends two calls:
+`tools/test/` has a fake MMDVM modem on a pseudo-terminal, a fake DMR master on 127.0.0.1 that accepts any login and
+sends two calls, and a fake P25 reflector (`fake_p25_reflector.py`, 127.0.0.1:41000) that answers the gateway's polls
+and sends one call:
 
 ```sh
 python3 tools/test/fake_modem.py /tmp/fakemodem &
@@ -93,11 +112,13 @@ gcc -shared -fPIC tools/test/ioctl_shim.c -o /tmp/ioctl_shim.so -ldl   # a pty h
 ```
 
 Then set Modem to `/tmp/fakemodem` and Server to `127.0.0.1` (in `~/.config/cardspot/settings.conf`) and run the
-simulator with `LD_PRELOAD=/tmp/ioctl_shim.so`.
+simulator with `LD_PRELOAD=/tmp/ioctl_shim.so`. For P25, run `python3 tools/test/fake_p25_reflector.py &`, add
+`10200 127.0.0.1 41000` to `P25HostsPrivate.txt` and set the P25 talkgroup to 10200.
 
 ## Licence
 
 GPL-2.0-or-later, because MMDVMHost is GPL (see `LICENSE`). The app's frame (screens, input, packaging) started from
 M5Stack's CardputerZero template, which is MIT (`LICENSE-TEMPLATE-MIT`).
 
-MMDVMHost is by Jonathan Naylor G4KLX and others. The direct master login (`DMRDirectNetwork`) is Matthew's.
+MMDVMHost and P25Gateway are by Jonathan Naylor G4KLX and others. The direct master login (`DMRDirectNetwork`) is
+Matthew's. The P25 voice prompts are from P25Clients.

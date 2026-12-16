@@ -24,6 +24,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
@@ -364,7 +365,34 @@ int Application::run() {
     if (const char* demo = std::getenv("CARDSPOT_DEMO"); demo && demo[0] == '1') {
         engine.set_demo(true);
     }
-    auto start_hotspot = [&] { engine.start(view_model.settings(), ini_path, id_file); };
+    // P25: a P25Hosts.json you put in the user directory, else an empty list (P25Gateway needs a file), plus the
+    // private hosts file ("TG address port" lines), made with a short how-to the first time.
+    hotspot::Engine::Paths paths;
+    paths.ini = ini_path;
+    paths.gateway_ini = (dir / "P25Gateway.ini").string();
+    paths.id_file = id_file;
+    paths.p25.id_file = id_file;
+    {
+        const auto audio = assets.resolve("data/P25Audio");
+        paths.p25.audio_dir = audio.empty() ? std::string() : audio.string();
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        const auto hosts = dir / "P25Hosts.json";
+        if (std::filesystem::exists(hosts, ec)) {
+            paths.p25.hosts_json = hosts.string();
+        } else {
+            const auto none = dir / "P25Hosts-none.json";
+            std::ofstream(none) << "{\"reflectors\":[]}\n";
+            paths.p25.hosts_json = none.string();
+        }
+        const auto private_hosts = dir / "P25HostsPrivate.txt";
+        if (!std::filesystem::exists(private_hosts, ec)) {
+            std::ofstream(private_hosts) << "# P25 reflectors you add by hand, one per line: talkgroup address port\n"
+                                            "# for example:\n# 10200 p25.example.org 41000\n";
+        }
+        paths.p25.private_hosts = private_hosts.string();
+    }
+    auto start_hotspot = [&] { engine.start(view_model.settings(), paths); };
 
     ScreenManager screen_manager(view_model, assets);
     screen_manager.start();

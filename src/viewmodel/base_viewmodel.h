@@ -29,7 +29,7 @@ enum class CallTone {
 class BaseViewModel {
 public:
     static constexpr int kHeardRows = 3;
-    static constexpr int kInfoRows = 6;
+    static constexpr int kInfoRows = 7;
     static constexpr int kSettingRows = 6;
     static constexpr int kLogLines = 9;
 

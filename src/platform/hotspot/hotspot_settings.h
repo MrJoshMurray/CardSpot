@@ -30,6 +30,18 @@ struct Settings {
     int rx_offset_hz{0};
     int tx_offset_hz{0};
     int tx_level{50};
+    bool dmr_enabled{true};
+    bool p25_enabled{false};
+    int p25_nac{0x293};          // 12 bits, shown in hex
+    uint32_t p25_talkgroup{0};   // the gateway's static talkgroup; 0 = none (link from the radio instead)
+};
+
+// Where P25Gateway finds what it needs.
+struct P25Files {
+    std::string hosts_json;      // P25Hosts.json (may be an empty list)
+    std::string private_hosts;   // "TG address port" lines
+    std::string audio_dir;       // the voice prompts
+    std::string id_file;         // DMRIds.dat
 };
 
 bool load_settings(const std::string& path, Settings& settings, std::string& error);
@@ -41,7 +53,10 @@ std::string validate(const Settings& settings);
 // The ID the hotspot logs in with: the DMR ID, plus the ESSID as two more digits when one is set.
 uint32_t login_id(const Settings& settings);
 
-// Writes a DMR-only MMDVM-Host.ini for these settings.
+// Writes P25Gateway.ini for these settings.
+bool write_p25_gateway_ini(const std::string& path, const Settings& settings, const P25Files& files, std::string& error);
+
+// Writes MMDVM-Host.ini (DMR and/or P25) for these settings.
 bool write_ini(const std::string& path, const Settings& settings, const std::string& modem_port,
                const std::string& id_file, std::string& error);
 

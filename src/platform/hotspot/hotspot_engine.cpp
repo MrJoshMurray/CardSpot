@@ -14,7 +14,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <cstdio>
 #include <filesystem>
 
 // In MMDVM-Host.cpp (built with MMDVM_EMBEDDED). VERSION is defined by its Version.h.
@@ -22,11 +24,19 @@ extern const char* VERSION;
 void MMDVMHostRequestStop();
 void MMDVMHostResetStop();
 
+// In third_party/P25Gateway (built with CARDSPOT_EMBEDDED; main() is renamed p25gw_main()).
+int p25gw_main(int argc, char** argv);
+void P25GatewayRequestStop();
+void P25GatewayResetStop();
+
 namespace {
 
 // What the DMR network factory below needs from the settings of the run in progress.
 std::mutex g_network_mutex;
 hotspot::Settings g_network_settings;
+
+// The engine P25Gateway reports to (one at a time).
+std::atomic<hotspot::Engine*> g_gateway_engine{nullptr};
 
 bool contains(const std::string& text, const char* part) {
     return text.find(part) != std::string::npos;
@@ -53,6 +63,13 @@ CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string& address, unsigned shor
     return network;
 }
 
+void CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text) {
+    hotspot::Engine* engine = g_gateway_engine;
+    if (engine && gateway && topic && text) {
+        engine->post((std::string("gw:") + topic).c_str(), text);
+    }
+}
+
 namespace hotspot {
 
 Engine::Engine() = default;
@@ -75,11 +92,14 @@ void Engine::post(const char* topic, const std::string& text) {
     }
 }
 
-void Engine::start(const Settings& settings, const std::string& ini_path, const std::string& id_file) {
+void Engine::start(const Settings& settings, const Paths& paths) {
     stop();
 
     status_.problem.clear();
     status_.active = {};
+    status_.p25_running = false;
+    status_.p25_link.clear();
+    status_.p25_reflectors = -1;
     status_.modem = ModemState::Unknown;
     status_.net = NetState::Off;
     status_.mode = "idle";
@@ -110,7 +130,11 @@ void Engine::start(const Settings& settings, const std::string& ini_path, const 
     MMDVMHostSetEventSink(&Engine::event_sink, this);
     status_.engine = EngineState::Starting;
     ++status_.revision;
-    thread_ = std::thread(&Engine::run_thread, this, settings, ini_path, id_file);
+    if (settings.p25_enabled) {
+        g_gateway_engine = this;
+        gateway_thread_ = std::thread(&Engine::run_gateway, this, settings, paths);
+    }
+    thread_ = std::thread(&Engine::run_thread, this, settings, paths);
 }
 
 void Engine::stop() {
@@ -119,10 +143,15 @@ void Engine::stop() {
     }
     stop_ = true;
     MMDVMHostRequestStop();
+    P25GatewayRequestStop();
     if (thread_.joinable()) {
         thread_.join();
     }
+    if (gateway_thread_.joinable()) {
+        gateway_thread_.join();
+    }
     MMDVMHostSetEventSink(nullptr, nullptr);
+    g_gateway_engine = nullptr;
     poll();
     started_ = false;
     status_.engine = EngineState::Stopped;
@@ -130,6 +159,7 @@ void Engine::stop() {
     status_.net = NetState::Off;
     status_.active = {};
     status_.mode = "idle";
+    status_.p25_running = false;
     ++status_.revision;
 }
 
@@ -140,7 +170,29 @@ bool Engine::wait_or_stop(int milliseconds) {
     return stop_;
 }
 
-void Engine::run_thread(Settings settings, std::string ini_path, std::string id_file) {
+void Engine::run_gateway(Settings settings, Paths paths) {
+    while (!stop_) {
+        std::string error;
+        if (!write_p25_gateway_ini(paths.gateway_ini, settings, paths.p25, error)) {
+            post("app", "problem:P25 gateway: " + error);
+            if (wait_or_stop(5000)) break;
+            continue;
+        }
+        P25GatewayResetStop();
+        if (stop_) break;
+        post("app", "p25gw:up");
+        char name[] = "P25Gateway";
+        std::string ini = paths.gateway_ini;
+        char* argv[] = {name, ini.data(), nullptr};
+        p25gw_main(2, argv);
+        post("app", "p25gw:down");
+        if (wait_or_stop(5000)) break;
+    }
+}
+
+void Engine::run_thread(Settings settings, Paths paths) {
+    const std::string& ini_path = paths.ini;
+    const std::string& id_file = paths.id_file;
     while (!stop_) {
         const std::string port = choose_modem(settings.modem_port);
         if (port.empty()) {
@@ -245,6 +297,10 @@ void Engine::apply(const Message& message) {
         apply_json(message.text);
     } else if (message.topic == "app") {
         apply_app(message.text);
+    } else if (message.topic == "gw:log") {
+        apply_gateway_log(message.text);
+    } else if (message.topic == "gw:json") {
+        apply_gateway_json(message.text);
     }
 }
 
@@ -264,6 +320,11 @@ void Engine::apply_app(const std::string& text) {
         status_.net = NetState::Off;
         status_.active = {};
         if (status_.problem.empty()) status_.problem = "Host stopped: retrying";
+    } else if (text == "p25gw:up") {
+        status_.p25_running = true;
+    } else if (text == "p25gw:down") {
+        status_.p25_running = false;
+        status_.p25_link = "Gateway stopped";
     } else if (text.rfind("problem:", 0) == 0) {
         status_.engine = EngineState::Retrying;
         status_.problem = text.substr(8);
@@ -345,8 +406,32 @@ void Engine::apply_json(const std::string& text) {
     if (json.contains("BER")) {
         const auto& ber = json["BER"];
         const int slot = ber.value("slot", 0);
-        if (slot >= 1 && slot <= 2 && status_.active[slot] && ber.contains("value") && ber["value"].is_number()) {
+        if (ber.value("mode", "") == "P25" && status_.active[0] && ber.contains("value") && ber["value"].is_number()) {
+            status_.calls[0].ber = ber["value"].get<float>();
+        } else if (slot >= 1 && slot <= 2 && status_.active[slot] && ber.contains("value") && ber["value"].is_number()) {
             status_.calls[slot].ber = ber["value"].get<float>();
+        }
+        return;
+    }
+
+    if (json.contains("P25")) {
+        const auto& p25 = json["P25"];
+        const std::string action = p25.value("action", "");
+        if (action == "start" || action == "late_entry") {
+            Call call;
+            call.slot = 0;
+            call.p25 = true;
+            call.network = p25.value("source", "") == "network";
+            call.src_id = static_cast<uint32_t>(p25.value("src_id", 0));
+            call.src = p25.value("src_info", "");
+            if (call.src.empty()) call.src = std::to_string(call.src_id);
+            call.group = p25.value("group", "yes") == "yes";
+            call.dst_id = static_cast<uint32_t>(p25.value("dst_id", 0));
+            call.started = std::chrono::steady_clock::now();
+            status_.calls[0] = call;
+            status_.active[0] = true;
+        } else if (action == "end" || action == "lost") {
+            finish_call(0, p25.value("duration", 0.0f), p25.value("ber", 0.0f), p25.value("loss", 0.0f));
         }
         return;
     }
@@ -375,6 +460,40 @@ void Engine::apply_json(const std::string& text) {
         status_.active[slot] = true;
     } else if (action == "end" || action == "lost" || action == "timeout") {
         finish_call(slot, dmr.value("duration", 0.0f), dmr.value("ber", 0.0f), dmr.value("loss", 0.0f));
+    }
+}
+
+void Engine::apply_gateway_log(const std::string& line) {
+    // The gateway's lines look like MMDVMHost's; they go in the same log, marked P25GW.
+    std::string shown = line;
+    std::string body = line;
+    if (line.size() > 27 && line[1] == ':') {
+        shown = line.substr(0, 1) + " " + line.substr(14, 8) + " P25GW " + line.substr(27);
+        body = line.substr(27);
+    }
+    status_.log.push_back(shown);
+    while (status_.log.size() > kMaxLog) status_.log.pop_front();
+
+    unsigned int count = 0;
+    if (std::sscanf(body.c_str(), "Loaded %u P25 reflectors", &count) == 1) {
+        status_.p25_reflectors = static_cast<int>(count);
+    }
+}
+
+void Engine::apply_gateway_json(const std::string& text) {
+    const auto json = nlohmann::json::parse(text, nullptr, false);
+    if (json.is_discarded() || !json.is_object() || !json.contains("link")) {
+        return;
+    }
+    const auto& link = json["link"];
+    const std::string action = link.value("action", "");
+    const int tg = link.value("talkgroup", 0);
+    if (action == "linking" || action == "relinking") {
+        status_.p25_link = "TG " + std::to_string(tg);
+    } else if (action == "unlinked") {
+        status_.p25_link = "Not linked";
+    } else if (action == "failed") {
+        status_.p25_link = "TG " + std::to_string(tg) + " not in the list";
     }
 }
 
@@ -425,6 +544,9 @@ void Engine::demo_tick() {
             {"G4DEF", 2340003, 91, true, 41.0f, 0.0f, 7},
             {"MW0GHI", 2340004, 2355, true, 8.8f, 0.0f, 15},
         };
+        status_.p25_running = true;
+        status_.p25_link = "TG 10200";
+        status_.p25_reflectors = 312;
         for (const auto& entry : heard) {
             Call call;
             call.slot = 2;
@@ -437,6 +559,15 @@ void Engine::demo_tick() {
             call.ended = ago(entry.ago);
             status_.heard.push_back(call);
         }
+        Call p25;
+        p25.p25 = true;
+        p25.src = "2E0DEF";
+        p25.src_id = 2340006;
+        p25.dst_id = 10200;
+        p25.network = true;
+        p25.duration_s = 18.0f;
+        p25.ended = ago(2);
+        status_.heard.insert(status_.heard.begin() + 1, p25);
         Call live;
         live.slot = 2;
         live.network = true;

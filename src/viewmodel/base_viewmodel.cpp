@@ -97,7 +97,7 @@ BaseViewModel::BaseViewModel()
     current_page_subject_.set_min(0);
     current_page_subject_.set_max(static_cast<int32_t>(model::AppPage::Settings));
     for (int row = 0; row < kInfoRows; ++row) {
-        static constexpr const char* kTitles[kInfoRows] = {"Modem", "Firmware", "Login ID", "Server", "Network", "IP"};
+        static constexpr const char* kTitles[kInfoRows] = {"Modem", "Firmware", "Login ID", "Server", "Network", "P25", "IP"};
         info_title_subjects_[row].set(kTitles[row]);
     }
     update_status(last_status_, false);
@@ -178,18 +178,21 @@ void BaseViewModel::settings_cancel_edit() {
 
 void BaseViewModel::publish_settings() {
     const auto& form = model_.form();
-    const int selected = form.selected();
+    const auto rows = form.rows();
+    const int count = static_cast<int>(rows.size());
+    const int selected = form.selected_index();
     // Keep the selected row in view, two rows from the top where possible.
-    const int first = std::clamp(selected - 2, 0, model::SettingsForm::RowCount - kSettingRows);
+    const int first = std::clamp(selected - 2, 0, std::max(0, count - kSettingRows));
     for (int row = 0; row < kSettingRows; ++row) {
-        setting_title_subjects_[row].set(form.title(first + row));
-        setting_value_subjects_[row].set(form.value(first + row).c_str());
+        const int index = first + row;
+        setting_title_subjects_[row].set(index < count ? form.title(rows[static_cast<size_t>(index)]) : "");
+        setting_value_subjects_[row].set(index < count ? form.value(rows[static_cast<size_t>(index)]).c_str() : "");
     }
     setting_selected_subject_.set(selected - first);
     setting_editing_subject_.set(form.editing());
     setting_hint_subject_.set(form.hint());
     char position[16];
-    std::snprintf(position, sizeof(position), "%d/%d", selected + 1, static_cast<int>(model::SettingsForm::RowCount));
+    std::snprintf(position, sizeof(position), "%d/%d", selected + 1, count);
     setting_position_subject_.set(position);
 }
 
@@ -239,10 +242,20 @@ void BaseViewModel::publish_info(const hotspot::Status& status) {
         case hotspot::NetState::Error: net = "Error"; break;
         default: break;
     }
-    std::string net_text = std::string(net) + "  (" + s.network + ")";
+    const std::string net_text = s.dmr_enabled ? std::string(net) + "  (" + s.network + ")" : std::string("DMR is off");
     info_value_subjects_[4].set(net_text.c_str());
+    std::string p25 = "Off";
+    if (s.p25_enabled) {
+        p25 = !status.p25_running ? std::string("Gateway not running")
+                                  : (status.p25_link.empty() ? std::string("Not linked") : status.p25_link);
+        if (status.p25_reflectors >= 0) p25 += "  (" + std::to_string(status.p25_reflectors) + " reflectors)";
+        char nac[16];
+        std::snprintf(nac, sizeof(nac), "  NAC %03X", s.p25_nac & 0xFFF);
+        p25 += nac;
+    }
+    info_value_subjects_[5].set(p25.c_str());
     const std::string ip = first_ipv4();
-    info_value_subjects_[5].set(ip.empty() ? "No network" : ip.c_str());
+    info_value_subjects_[6].set(ip.empty() ? "No network" : ip.c_str());
 }
 
 void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
@@ -258,7 +271,10 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         case hotspot::ModemState::Error: modem_dot_subject_.set(kRed); break;
         default: modem_dot_subject_.set(kGrey); break;
     }
-    switch (status.net) {
+    if (!s.dmr_enabled) {
+        // P25 only: the light shows the P25 gateway.
+        net_dot_subject_.set(!running ? kGrey : status.p25_running ? kGreen : kAmber);
+    } else switch (status.net) {
         case hotspot::NetState::Connected: net_dot_subject_.set(kGreen); break;
         case hotspot::NetState::Connecting: net_dot_subject_.set(kAmber); break;
         case hotspot::NetState::LoginFailed:
@@ -266,22 +282,25 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         default: net_dot_subject_.set(kGrey); break;
     }
     char slot_text[48];
-    std::snprintf(slot_text, sizeof(slot_text), "CC%d  %s", s.color_code, s.duplex ? "Duplex" : "Simplex");
+    std::snprintf(slot_text, sizeof(slot_text), "%s%s  %s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
+                  s.duplex ? "Duplex" : "Simplex");
     slot_chip_subject_.set(slot_text);
 
     // The call panel: a call in progress, or what the hotspot is doing.
-    int active_slot = 0;
-    for (int slot = 2; slot >= 1; --slot) {
+    int active_slot = -1;   // 0 = P25, 1 and 2 = DMR slots
+    for (int slot = 2; slot >= 0; --slot) {
         if (status.active[slot]) active_slot = slot;
     }
     int link = 0;
-    if (status.modem == hotspot::ModemState::Ready && status.net == hotspot::NetState::Connected) link = 1;
+    const bool dmr_ready = !s.dmr_enabled || status.net == hotspot::NetState::Connected;
+    const bool p25_ready = !s.p25_enabled || status.p25_running;
+    if (status.modem == hotspot::ModemState::Ready && dmr_ready && p25_ready) link = 1;
 
-    if (active_slot != 0) {
+    if (active_slot >= 0) {
         const auto& call = status.calls[active_slot];
         call_main_subject_.set(call.src.c_str());
-        const std::string sub = destination(call) + "   TS" + std::to_string(call.slot) + "   "
-                              + (call.network ? "Network" : "Your radio");
+        const std::string sub = destination(call) + "   " + (call.p25 ? std::string("P25") : "TS" + std::to_string(call.slot))
+                              + "   " + (call.network ? "Network" : "Your radio");
         call_sub_subject_.set(sub.c_str());
         const int seconds = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(
                                                  std::chrono::steady_clock::now() - call.started).count());
@@ -290,7 +309,9 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         link = 2;
     } else {
         call_time_subject_.set("");
-        const std::string where = model::format_mhz(s.rx_frequency_hz) + "   " + s.network;
+        std::string where = model::format_mhz(s.rx_frequency_hz);
+        if (s.dmr_enabled) where += "   " + s.network;
+        if (s.p25_enabled) where += "   P25 " + (status.p25_link.empty() || status.p25_link == "Not linked" ? std::string("unlinked") : status.p25_link);
         if (!running && status.engine != hotspot::EngineState::NeedsSetup) {
             call_main_subject_.set("Stopped");
             call_sub_subject_.set("Press 7 to start the hotspot");
@@ -322,8 +343,8 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
             const auto& call = status.heard[static_cast<size_t>(row)];
             heard_src_subjects_[row].set(call.src.c_str());
             char info[40];
-            std::snprintf(info, sizeof(info), "%s  %.0fs%s", destination(call).c_str(), call.duration_s,
-                          call.network ? "" : "  RF");
+            std::snprintf(info, sizeof(info), "%s  %.0fs%s%s", destination(call).c_str(), call.duration_s,
+                          call.p25 ? "  P25" : "", call.network ? "" : "  RF");
             heard_info_subjects_[row].set(info);
             heard_when_subjects_[row].set(ago_text(call.ended).c_str());
         } else {

@@ -17,6 +17,7 @@ namespace {
 constexpr const char* kTitles[SettingsForm::RowCount] = {
     "Callsign", "DMR ID", "ESSID", "RX freq", "TX freq", "Mode", "Colour code", "Network",
     "Server", "Port", "Password", "Options", "Modem", "RX offset", "TX offset", "TX level",
+    "DMR", "P25", "P25 NAC", "P25 talkgroup",
 };
 
 constexpr unsigned int kMinHz = 100000000U;    // 100 MHz
@@ -92,15 +93,39 @@ void SettingsForm::open(const hotspot::Settings& settings, std::vector<std::pair
     editing_ = false;
     changed_ = false;
     buffer_.clear();
+    const auto list = rows();
+    if (std::find(list.begin(), list.end(), selected_) == list.end()) selected_ = list.front();
+}
+
+std::vector<int> SettingsForm::rows() const {
+    const auto& s = settings_;
+    std::vector<int> list = {Callsign, DmrId, RxFrequency};
+    if (s.duplex) list.push_back(TxFrequency);   // simplex: TX follows RX
+    list.push_back(Duplex);
+    list.push_back(DmrEnabled);
+    if (s.dmr_enabled) {
+        for (int row : {Essid, ColorCode, Network, Server, Port, Password, Options}) list.push_back(row);
+    }
+    list.push_back(P25Enabled);
+    if (s.p25_enabled) {
+        list.push_back(P25Nac);
+        list.push_back(P25Talkgroup);
+    }
+    for (int row : {Modem, RxOffset, TxOffset, TxLevel}) list.push_back(row);
+    return list;
+}
+
+int SettingsForm::selected_index() const {
+    const auto list = rows();
+    const auto it = std::find(list.begin(), list.end(), selected_);
+    return it == list.end() ? 0 : static_cast<int>(it - list.begin());
 }
 
 void SettingsForm::select(int direction) {
     if (editing_) return;
-    selected_ = (selected_ + direction + RowCount) % RowCount;
-    // TX frequency follows RX on a simplex hotspot: skip it.
-    if (selected_ == TxFrequency && !settings_.duplex) {
-        selected_ = (selected_ + direction + RowCount) % RowCount;
-    }
+    const auto list = rows();
+    const int count = static_cast<int>(list.size());
+    selected_ = list[static_cast<size_t>((selected_index() + direction + count) % count)];
 }
 
 bool SettingsForm::is_text_row(int row) const {
@@ -115,6 +140,8 @@ bool SettingsForm::is_text_row(int row) const {
         case Options:
         case RxOffset:
         case TxOffset:
+        case P25Nac:
+        case P25Talkgroup:
             return true;
         default:
             return false;
@@ -183,6 +210,12 @@ bool SettingsForm::adjust(int direction) {
         case TxLevel:
             s.tx_level = std::clamp(s.tx_level + direction * 5, 0, 100);
             break;
+        case DmrEnabled:
+            s.dmr_enabled = !s.dmr_enabled;
+            break;
+        case P25Enabled:
+            s.p25_enabled = !s.p25_enabled;
+            break;
         default:
             return false;
     }
@@ -211,6 +244,12 @@ std::string SettingsForm::raw_value(int row) const {
         case Options: return s.options;
         case RxOffset: return std::to_string(s.rx_offset_hz);
         case TxOffset: return std::to_string(s.tx_offset_hz);
+        case P25Nac: {
+            char text[8];
+            std::snprintf(text, sizeof(text), "%03X", s.p25_nac & 0xFFF);
+            return text;
+        }
+        case P25Talkgroup: return s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : std::string();
         default: return {};
     }
 }
@@ -235,7 +274,13 @@ void SettingsForm::type(char c) {
             if (std::isdigit(static_cast<unsigned char>(c)) && buffer_.size() < 7) buffer_ += c;
             break;
         case Port:
+        case P25Talkgroup:
             if (std::isdigit(static_cast<unsigned char>(c)) && buffer_.size() < 5) buffer_ += c;
+            break;
+        case P25Nac:
+            if (std::isxdigit(static_cast<unsigned char>(c)) && buffer_.size() < 3) {
+                buffer_ += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            }
             break;
         case RxFrequency:
         case TxFrequency:
@@ -318,6 +363,16 @@ std::string SettingsForm::commit_edit() {
         case Options:
             s.options = text;
             break;
+        case P25Nac:
+            if (text.empty()) return "NAC is 3 hex digits, e.g. 293";
+            s.p25_nac = static_cast<int>(std::strtol(text.c_str(), nullptr, 16)) & 0xFFF;
+            break;
+        case P25Talkgroup: {
+            const unsigned long tg = text.empty() ? 0UL : std::strtoul(text.c_str(), nullptr, 10);
+            if (tg > 65535UL) return "P25 talkgroups go up to 65535";
+            s.p25_talkgroup = static_cast<uint32_t>(tg);
+            break;
+        }
         case RxOffset:
         case TxOffset: {
             const long hz = std::strtol(text.c_str(), nullptr, 10);
@@ -371,6 +426,14 @@ std::string SettingsForm::value(int row) const {
         case RxOffset: return signed_hz(s.rx_offset_hz);
         case TxOffset: return signed_hz(s.tx_offset_hz);
         case TxLevel: return std::to_string(s.tx_level) + "%";
+        case DmrEnabled: return s.dmr_enabled ? "On" : "Off";
+        case P25Enabled: return s.p25_enabled ? "On" : "Off";
+        case P25Nac: {
+            char text[8];
+            std::snprintf(text, sizeof(text), "%03X", s.p25_nac & 0xFFF);
+            return text;
+        }
+        case P25Talkgroup: return s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : "None (link from radio)";
         default: return {};
     }
 }

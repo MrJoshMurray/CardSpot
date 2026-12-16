@@ -68,6 +68,12 @@ bool write_file(const std::string& path, const std::string& text, std::string& e
     return true;
 }
 
+std::string hex3(int value) {
+    char text[8];
+    std::snprintf(text, sizeof(text), "%03X", value & 0xFFF);
+    return text;
+}
+
 } // namespace
 
 bool load_settings(const std::string& path, Settings& s, std::string& error) {
@@ -100,6 +106,10 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
         else if (key == "rx_offset_hz") s.rx_offset_hz = static_cast<int>(to_number(value, s.rx_offset_hz));
         else if (key == "tx_offset_hz") s.tx_offset_hz = static_cast<int>(to_number(value, s.tx_offset_hz));
         else if (key == "tx_level") s.tx_level = static_cast<int>(to_number(value, s.tx_level));
+        else if (key == "dmr_enabled") s.dmr_enabled = value != "0";
+        else if (key == "p25_enabled") s.p25_enabled = value == "1";
+        else if (key == "p25_nac") s.p25_nac = static_cast<int>(std::strtol(value.c_str(), nullptr, 16)) & 0xFFF;
+        else if (key == "p25_talkgroup") s.p25_talkgroup = static_cast<uint32_t>(to_number(value, s.p25_talkgroup));
     }
     return true;
 }
@@ -122,15 +132,21 @@ bool save_settings(const std::string& path, const Settings& s, std::string& erro
         << "modem_port=" << s.modem_port << '\n'
         << "rx_offset_hz=" << s.rx_offset_hz << '\n'
         << "tx_offset_hz=" << s.tx_offset_hz << '\n'
-        << "tx_level=" << s.tx_level << '\n';
+        << "tx_level=" << s.tx_level << '\n'
+        << "dmr_enabled=" << (s.dmr_enabled ? 1 : 0) << '\n'
+        << "p25_enabled=" << (s.p25_enabled ? 1 : 0) << '\n'
+        << "p25_nac=" << hex3(s.p25_nac) << '\n'
+        << "p25_talkgroup=" << s.p25_talkgroup << '\n';
     return write_file(path, out.str(), error);
 }
 
 std::string validate(const Settings& s) {
+    if (!s.dmr_enabled && !s.p25_enabled) return "Turn on DMR or P25";
     if (s.callsign.size() < 3) return "Set your callsign";
     if (s.dmr_id < 100000 || s.dmr_id > 9999999) return "Set your DMR ID";
-    if (s.server.empty()) return "Set the network server";
-    if (s.password.empty()) return "Set the network password";
+    if (s.dmr_enabled && s.server.empty()) return "Set the network server";
+    if (s.dmr_enabled && s.password.empty()) return "Set the network password";
+    if (s.p25_talkgroup > 65535) return "P25 talkgroups go up to 65535";
     if (s.rx_frequency_hz < 100000000 || s.tx_frequency_hz < 100000000) return "Set the frequencies";
     if (s.duplex && s.rx_frequency_hz == s.tx_frequency_hz) return "Duplex needs split RX/TX";
     return {};
@@ -178,14 +194,14 @@ bool write_ini(const std::string& path, const Settings& s, const std::string& mo
         << "RSSIMappingFile=\nUseCOSAsLockout=0\nTrace=0\nDebug=0\n\n"
         << "[Transparent Data]\nEnable=0\n\n"
         << "[DMR]\n"
-        << "Enable=1\n"
+        << "Enable=" << (s.dmr_enabled ? 1 : 0) << '\n'
         << "Id=" << login_id(s) << '\n'
         << "Beacons=0\nBeaconInterval=60\nBeaconDuration=3\n"
         << "ColorCode=" << s.color_code << '\n'
         << "SelfOnly=0\nEmbeddedLCOnly=1\nDumpTAData=0\nCallHang=3\nTXHang=4\nProtect=0\n\n"
         << "[DMR Trunking]\nEnable=0\n\n"
         << "[DMR Network]\n"
-        << "Enable=1\n"
+        << "Enable=" << (s.dmr_enabled ? 1 : 0) << '\n'
         << "LocalAddress=0.0.0.0\n"
         << "LocalPort=62032\n"
         << "GatewayAddress=" << s.server << '\n'
@@ -195,8 +211,53 @@ bool write_ini(const std::string& path, const Settings& s, const std::string& mo
         << "Slot1=" << (s.duplex ? 1 : 0) << '\n'
         << "Slot2=1\n"
         << "Debug=0\n\n"
+        // P25 (NAC in hex); the ID is the DMR ID. It talks to the P25Gateway the app runs.
+        << "[P25]\n"
+        << "Enable=" << (s.p25_enabled ? 1 : 0) << '\n'
+        << "Id=" << s.dmr_id << '\n'
+        << "NAC=" << hex3(s.p25_nac) << '\n'
+        << "SelfOnly=0\nOverrideUIDCheck=0\nRemoteGateway=0\nSoftId=0\nTXHang=5\n\n"
+        << "[P25 Network]\n"
+        << "Enable=" << (s.p25_enabled ? 1 : 0) << '\n'
+        << "LocalAddress=127.0.0.1\nLocalPort=32010\nGatewayAddress=127.0.0.1\nGatewayPort=42020\nDebug=0\n\n"
         << "[Lock File]\nEnable=0\n\n"
         << "[Remote Control]\nEnable=0\n";
+    return write_file(path, ini.str(), error);
+}
+
+bool write_p25_gateway_ini(const std::string& path, const Settings& s, const P25Files& f, std::string& error) {
+    std::ostringstream ini;
+    ini << "# Written by CardSpot each time P25 starts. Edit the settings in the app instead.\n"
+        << "[General]\n"
+        << "Callsign=" << s.callsign << '\n'
+        << "RptAddress=127.0.0.1\nRptPort=32010\nLocalPort=42020\nDebug=0\nDaemon=0\n\n"
+        << "[Info]\n"
+        << "RXFrequency=" << s.rx_frequency_hz << '\n'
+        << "TXFrequency=" << s.tx_frequency_hz << '\n'
+        << "Latitude=0.0\nLongitude=0.0\nHeight=0\n\n"
+        << "[APRS]\nEnable=0\n\n"
+        << "[Id Lookup]\n"
+        << "Name=" << f.id_file << '\n'
+        << "Time=24\n\n"
+        << "[Voice]\n"
+        << "Enabled=1\nLanguage=en_GB\n"
+        << "Directory=" << f.audio_dir << '\n'
+        << "AnnounceStatic=1\n\n"
+        << "[Log]\n"
+        << "DisplayLevel=" << (std::getenv("CARDSPOT_DEBUG") ? 1 : 0) << '\n'
+        << "MQTTLevel=1\n\n"
+        << "[MQTT]\nAddress=127.0.0.1\nPort=1883\nKeepalive=60\nAuth=0\nUsername=\nPassword=\nName=cardspot-p25\n\n"
+        << "[Network]\n"
+        << "Port=42010\n"
+        << "HostsFile1=" << f.hosts_json << '\n'
+        << "HostsFile2=" << f.private_hosts << '\n'
+        << "ReloadTime=60\n"
+        << "ParrotAddress=127.0.0.1\nParrotPort=42011\n"
+        << "P252DMRAddress=127.0.0.1\nP252DMRPort=0\n"
+        << "Static=" << (s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : std::string()) << '\n'
+        << "RFHangTime=120\nNetHangTime=60\nDebug=0\n\n"
+        << "[GPSD]\nEnable=0\n\n"
+        << "[Remote Commands]\nEnable=0\n";
     return write_file(path, ini.str(), error);
 }
 

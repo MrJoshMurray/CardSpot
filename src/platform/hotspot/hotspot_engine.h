@@ -20,6 +20,12 @@
 #include <vector>
 
 namespace hotspot {
+class Engine;
+}
+// P25Gateway's in-process MQTT stand-in calls this (third_party/P25Gateway/MQTTConnection.cpp).
+void CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text);
+
+namespace hotspot {
 
 enum class EngineState {
     Stopped,      // not started, or stopped by the user
@@ -33,7 +39,8 @@ enum class ModemState { Unknown, NotFound, Opening, Ready, Error };
 enum class NetState { Off, Connecting, Connected, LoginFailed, Error };
 
 struct Call {
-    int slot{0};
+    int slot{0};                  // 1 or 2 for DMR; 0 for P25
+    bool p25{false};
     bool network{false};          // false: heard on RF (your radio)
     uint32_t src_id{0};
     std::string src;              // callsign from the ID file, or the ID
@@ -58,9 +65,12 @@ struct Status {
     std::string modem_port;
     std::string modem_description;
     std::string problem;                    // the latest reason the hotspot is not working
-    std::string mode{"idle"};               // MMDVMHost's mode: idle, DMR, error, lockout
-    std::array<bool, 3> active{};           // indexed by slot (1, 2)
-    std::array<Call, 3> calls{};            // the call in progress on each slot
+    std::string mode{"idle"};               // MMDVMHost's mode: idle, DMR, P25, error, lockout
+    std::array<bool, 3> active{};           // DMR slots 1 and 2; index 0 is P25
+    std::array<Call, 3> calls{};            // the call in progress on each
+    bool p25_running{false};                // P25Gateway is up
+    std::string p25_link;                   // "TG 10200", "Not linked", "TG 10200 not found"
+    int p25_reflectors{-1};                 // how many the gateway loaded; -1 = not yet known
     std::deque<Call> heard;                 // newest first
     std::deque<std::string> log;            // newest last
     uint64_t revision{0};                   // changes whenever anything above does
@@ -75,9 +85,15 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Starts (or restarts) the hotspot with these settings. ini_path is where MMDVM-Host.ini is written;
-    // id_file is the DMR ID file used to show callsigns.
-    void start(const Settings& settings, const std::string& ini_path, const std::string& id_file);
+    struct Paths {
+        std::string ini;           // MMDVM-Host.ini, written on each start
+        std::string gateway_ini;   // P25Gateway.ini
+        std::string id_file;       // DMRIds.dat, to show callsigns
+        P25Files p25;
+    };
+
+    // Starts (or restarts) the hotspot with these settings.
+    void start(const Settings& settings, const Paths& paths);
     // Stops the hotspot and waits for MMDVMHost to close the modem and the network.
     void stop();
     bool started() const { return started_; }
@@ -101,7 +117,11 @@ private:
         std::string text;
     };
 
-    void run_thread(Settings settings, std::string ini_path, std::string id_file);
+    void run_thread(Settings settings, Paths paths);
+    void run_gateway(Settings settings, Paths paths);
+    void apply_gateway_log(const std::string& line);
+    void apply_gateway_json(const std::string& text);
+    friend void ::CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text);
     void post(const char* topic, const std::string& text);
     void apply(const Message& message);
     void apply_log(const std::string& line);
@@ -115,6 +135,7 @@ private:
 
     Status status_;
     std::thread thread_;
+    std::thread gateway_thread_;
     std::atomic<bool> stop_{false};
     bool started_{false};
     bool demo_{false};

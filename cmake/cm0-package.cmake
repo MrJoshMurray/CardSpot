@@ -10,7 +10,7 @@ set(APP_DISPLAY_NAME "CardSpot" CACHE STRING "Human-readable application name us
 set(APP_DEBIAN_REVISION "1" CACHE STRING "Debian package revision" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 set(APP_MAINTAINER "Josh Murray <josh@tigerstyle.co.uk>" CACHE STRING "Debian package maintainer")
-set(APP_PACKAGE_DESCRIPTION "DMR hotspot (MMDVMHost) for Cardputer Zero" CACHE STRING "Debian package summary")
+set(APP_PACKAGE_DESCRIPTION "DMR and P25 hotspot (MMDVMHost) for Cardputer Zero" CACHE STRING "Debian package summary")
 set(APP_INSTALL_SYSTEMD_SERVICE ON CACHE BOOL "Install a systemd service file for embedded deployments")
 
 set(APP_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/package")

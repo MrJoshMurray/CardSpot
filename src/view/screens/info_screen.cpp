@@ -20,7 +20,7 @@ void InfoScreen::build_content(lv_obj_t* content) {
     auto* dark = vm.dark_mode_subject();
     const auto* font = ui_font(assets(), 12);
     for (int row = 0; row < viewmodel::BaseViewModel::kInfoRows; ++row) {
-        const int32_t y = 3 + row * 17;
+        const int32_t y = 2 + row * 15;
         auto* title = ui_label(content, dark, font, 10, y, 68);
         lv_label_bind_text(title, vm.info_title_subject(row), nullptr);
         ui_dim(title, dark);

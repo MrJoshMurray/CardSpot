@@ -10,7 +10,7 @@ untouched import.
 
 | File | Change |
 |---|---|
-| `Defines.h` | Only `USE_DMR` is defined. The CMake build leaves the other modes' sources out. |
+| `Defines.h` | Only `USE_DMR` and `USE_P25` are defined. The CMake build leaves the other modes' sources out. |
 | `MMDVM-Host.cpp` | With `MMDVM_EMBEDDED`: no `main()` or signal handlers; `m_killed` is atomic with `MMDVMHostRequestStop()` / `MMDVMHostResetStop()`; `createDMRNetwork()` asks the app for the network (`MMDVMHostCreateDMRNetwork()`, which makes a `CDMRDirectNetwork`). |
 | `Log.cpp` | A fatal log line stops the host thread instead of calling `exit()`. |
 | `MQTTConnection.h/.cpp` | Replaced: the same class, but `publish()` hands each log line and JSON event to the app. No broker, no libmosquitto. |

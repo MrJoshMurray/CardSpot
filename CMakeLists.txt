@@ -442,8 +442,8 @@ target_compile_definitions(${PROJECT_NAME}_platform
 # ====================================================
 set(MMDVMHOST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/MMDVMHost")
 file(GLOB MMDVMHOST_SOURCES CONFIGURE_DEPENDS "${MMDVMHOST_DIR}/*.cpp")
-# Only DMR is built (Defines.h): leave out the other modes' sources.
-list(FILTER MMDVMHOST_SOURCES EXCLUDE REGEX "/(DStar|YSF|P25|NXDN|POCSAG|FM|AX25)[^/]*\\.cpp$")
+# Only DMR and P25 are built (Defines.h): leave out the other modes' sources.
+list(FILTER MMDVMHOST_SOURCES EXCLUDE REGEX "/(DStar|YSF|NXDN|POCSAG|FM|AX25)[^/]*\\.cpp$")
 add_library(mmdvmhost STATIC ${MMDVMHOST_SOURCES})
 target_include_directories(mmdvmhost
     PUBLIC
@@ -459,10 +459,26 @@ if(UNIX)
     target_link_libraries(mmdvmhost PUBLIC pthread util)
 endif()
 
+# ====================================================
+# P25Gateway (G4KLX), run on a thread inside the app. Every class and global gets a p25gw_ prefix
+# (cardspot_p25_rename.h) so it cannot clash with MMDVMHost's.
+# ====================================================
+set(P25GATEWAY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/P25Gateway")
+file(GLOB P25GATEWAY_SOURCES CONFIGURE_DEPENDS "${P25GATEWAY_DIR}/*.cpp")
+add_library(p25gateway STATIC ${P25GATEWAY_SOURCES})
+target_include_directories(p25gateway PRIVATE "${P25GATEWAY_DIR}" ${PLATFORM_INCLUDE_DIR})
+target_compile_definitions(p25gateway PRIVATE CARDSPOT_EMBEDDED)
+target_compile_options(p25gateway PRIVATE -include "${P25GATEWAY_DIR}/cardspot_p25_rename.h" -Wno-psabi -w)
+target_link_libraries(p25gateway PUBLIC nlohmann_json::nlohmann_json ${PLATFORM_LIBS})
+if(UNIX)
+    target_link_libraries(p25gateway PUBLIC pthread)
+endif()
+
 target_link_libraries(${PROJECT_NAME}_platform
     PUBLIC
         lvgl
         mmdvmhost
+        p25gateway
 )
 if(NOT USE_DESKTOP OR UNIX)
     target_link_libraries(${PROJECT_NAME}_platform PRIVATE ${CMAKE_DL_LIBS})
