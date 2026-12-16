@@ -91,7 +91,14 @@ void Log(unsigned int level, const char* fmt, ...)
 	}
 
 	if (level == 6U)		// Fatal
+#if defined(CARDSPOT_EMBEDDED)
+	{
+		extern void P25GatewayRequestStop();
+		P25GatewayRequestStop();	// CardSpot: stop the gateway thread, not the whole app
+	}
+#else
 		exit(1);
+#endif
 }
 
 void WriteJSON(const std::string& topLevel, nlohmann::json& json, bool retain)

@@ -48,7 +48,15 @@ extern CMQTTConnection* m_mqtt;
 
 static CP25Gateway* gateway = nullptr;
 
+#if defined(CARDSPOT_EMBEDDED)
+// CardSpot: the gateway runs on a thread inside the app, which stops it with P25GatewayRequestStop().
+#include <atomic>
+static std::atomic<bool> m_killed{false};
+void P25GatewayRequestStop() { m_killed = true; }
+void P25GatewayResetStop() { m_killed = false; }
+#else
 static bool m_killed = false;
+#endif
 static int  m_signal = 0;
 
 #if !defined(_WIN32) && !defined(_WIN64)
@@ -102,7 +110,9 @@ int main(int argc, char** argv)
 
 	do {
 		m_signal = 0;
-		m_killed = false;
+#if !defined(CARDSPOT_EMBEDDED)
+		m_killed = false;	// CardSpot: a stop asked for before the gateway got here still counts
+#endif
 
 		gateway = new CP25Gateway(std::string(iniFile));
 		ret = gateway->run();
