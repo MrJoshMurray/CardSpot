@@ -1,7 +1,7 @@
 # P25Gateway in CardSpot
 
 This folder is G4KLX's P25Gateway from [P25Clients](https://github.com/g4klx/P25Clients) at commit
-`0e549af0ff32ce2ca5c3f8ab499e75ee1f853241` (15-Dec-2026), copied by `tools/import/import_p25gateway.py`. The voice
+`0e549af0ff32ce2ca5c3f8ab499e75ee1f853241` (15-Dec-2026), copied by `tools/import/import_gateway.py p25`. The voice
 prompts are in `assets/data/P25Audio`.
 
 The app builds it as a library and calls its `main()` (renamed `p25gw_main()`) on a thread. `cardspot_p25_rename.h`,

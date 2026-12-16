@@ -54,7 +54,15 @@ const unsigned int RECOVER_MIN_MS  = 1000U;
 const unsigned int RECOVER_MAX_MS  = 60000U;
 const unsigned int RECOVER_STEP_MS = 100U;
 
+#if defined(CARDSPOT_EMBEDDED)
+// CardSpot: the gateway runs on a thread inside the app, which stops it with DAPNETGatewayRequestStop().
+#include <atomic>
+static std::atomic<bool> m_killed{false};
+void DAPNETGatewayRequestStop() { m_killed = true; }
+void DAPNETGatewayResetStop() { m_killed = false; }
+#else
 static bool m_killed = false;
+#endif
 static int  m_signal = 0;
 
 #if !defined(_WIN32) && !defined(_WIN64)
@@ -116,7 +124,7 @@ int main(int argc, char** argv)
 		}
 	}
 
-#if !defined(_WIN32) && !defined(_WIN64)
+#if !defined(_WIN32) && !defined(_WIN64) && !defined(CARDSPOT_EMBEDDED)	// CardSpot: the app owns the signals
 	// No SA_RESTART: a signal interrupts a blocking call, such as a
 	// connect to an unreachable DAPNET server, instead of waiting for it
 	struct sigaction act;
@@ -132,7 +140,9 @@ int main(int argc, char** argv)
 
 	do {
 		m_signal = 0;
-		m_killed = false;
+#if !defined(CARDSPOT_EMBEDDED)
+		m_killed = false;	// CardSpot: a stop asked for before the gateway got here still counts
+#endif
 
 		CDAPNETGateway* gateway = new CDAPNETGateway(std::string(iniFile));
 		ret = gateway->run();

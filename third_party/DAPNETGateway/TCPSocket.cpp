@@ -86,6 +86,14 @@ bool CTCPSocket::open()
 		return false;
 	}
 
+#if defined(CARDSPOT_EMBEDDED) && !defined(_WIN32) && !defined(_WIN64)
+	// CardSpot: give up on a connect after 10 s (Linux applies SO_SNDTIMEO to connect), so stopping the app never
+	// waits for the kernel's two-minute timeout on an unreachable server.
+	{
+		struct timeval tv = {10, 0};
+		::setsockopt(m_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+	}
+#endif
 	if (::connect(m_fd, (sockaddr*)&addr, addrlen) == -1) {
 #if defined(_WIN32) || defined(_WIN64)
 		LogError("Cannot connect the TCP client socket, err=%d", ::GetLastError());
