@@ -20,7 +20,7 @@
     ],
     "icon": "assets/images/dmr-hotspot.png",
     "license": "GPL-2.0-or-later",
-    "source_repo": "https://github.com/MrJoshMurray/dmr-hotspot",
+    "source_repo": "https://github.com/MrJoshMurray/CardSpot",
     "author": {
       "github": "MrJoshMurray",
       "display_name": "MrJoshua"
