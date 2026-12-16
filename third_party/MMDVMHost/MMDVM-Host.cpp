@@ -56,14 +56,26 @@ const char* DEFAULT_INI_FILE = "MMDVM-Host.ini";
 const char* DEFAULT_INI_FILE = "/etc/MMDVM-Host.ini";
 #endif
 
+#if defined(MMDVM_EMBEDDED)
+// DMR Hotspot: the host runs on a thread inside the app, which stops it with MMDVMHostRequestStop().
+#include <atomic>
+static std::atomic<bool> m_killed{false};
+void MMDVMHostRequestStop() { m_killed = true; }
+void MMDVMHostResetStop() { m_killed = false; }
+bool MMDVMHostStopRequested() { return m_killed; }
+
+// Supplied by the app: makes the DMR network (a direct login to a DMR master).
+extern CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string& address, unsigned short port, const std::string& localAddress, unsigned short localPort, unsigned int id, bool duplex, bool slot1, bool slot2, bool debug);
+#else
 static bool m_killed = false;
+#endif
 static int  m_signal = 0;
 static bool m_reload = false;
 
 // In Log.cpp
 extern CMQTTConnection* m_mqtt;
 
-#if !defined(_WIN32) && !defined(_WIN64)
+#if !defined(_WIN32) && !defined(_WIN64) && !defined(MMDVM_EMBEDDED)
 static void sigHandler(int signum)
 {
 	m_killed = true;
@@ -78,6 +90,7 @@ const char* HEADER2 = "it is to be used for educational purposes only. Its use o
 const char* HEADER3 = "commercial networks is strictly prohibited.";
 const char* HEADER4 = "Copyright(C) 2015-2026 by Jonathan Naylor, G4KLX and others";
 
+#if !defined(MMDVM_EMBEDDED)
 int main(int argc, char** argv)
 {
 	const char* iniFile = DEFAULT_INI_FILE;
@@ -137,6 +150,7 @@ int main(int argc, char** argv)
 
 	return ret;
 }
+#endif
 
 CMMDVMHost::CMMDVMHost(const std::string& confFile) :
 m_conf(confFile),
@@ -1854,8 +1868,14 @@ bool CMMDVMHost::createDMRNetwork()
 	LogInfo("    Slot 2: %s", slot2 ? "enabled" : "disabled");
 	LogInfo("    Mode Hang: %us", m_dmrNetModeHang);
 
+#if defined(MMDVM_EMBEDDED)
+	m_dmrNetwork = MMDVMHostCreateDMRNetwork(gatewayAddress, gatewayPort, localAddress, localPort, id, m_duplex, slot1, slot2, debug);
+	if (m_dmrNetwork == nullptr)
+		return false;
+#else
 	m_dmrNetwork = new CDMRNetwork(gatewayAddress, gatewayPort, localAddress, localPort, id, m_duplex, slot1, slot2, debug);
-	
+#endif
+
 	bool ret = m_dmrNetwork->open();
 	if (!ret) {
 		delete m_dmrNetwork;

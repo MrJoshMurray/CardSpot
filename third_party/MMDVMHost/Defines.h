@@ -20,13 +20,8 @@
 #define	Defines_H
 
 // Define the wanted modes to compile into the host here
-#define	USE_DSTAR
+// DMR Hotspot (Cardputer Zero): DMR only.
 #define	USE_DMR
-#define	USE_YSF
-#define	USE_P25
-#define	USE_NXDN
-#define	USE_POCSAG
-#define	USE_FM
 
 const unsigned char MODE_IDLE    = 0U;
 const unsigned char MODE_DSTAR   = 1U;

@@ -90,6 +90,11 @@ bool CDMRDirectNetwork::open()
 
 	m_status = STATUS::WAITING_CONNECT;
 	m_timeoutTimer.stop();
+
+	// DMR Hotspot: log in straight away rather than after the first 10 s retry interval.
+	if (m_socket.open(m_addr) && writeLogin())
+		m_status = STATUS::WAITING_LOGIN;
+
 	m_retryTimer.start();
 
 	return true;

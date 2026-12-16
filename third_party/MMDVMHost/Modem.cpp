@@ -3207,14 +3207,29 @@ void CModem::setTXInhibit(bool inhibit)
 	m_txInhibit = inhibit;
 
 	if (inhibit) {
+		// DMR Hotspot: guarded by mode, so that a build without every mode compiles
+#if defined(USE_DMR)
 		writeDMRStart(false);
-		m_txDStarData.clear();
 		m_txDMRData1.clear();
 		m_txDMRData2.clear();
+#endif
+#if defined(USE_DSTAR)
+		m_txDStarData.clear();
+#endif
+#if defined(USE_YSF)
 		m_txYSFData.clear();
+#endif
+#if defined(USE_P25)
 		m_txP25Data.clear();
+#endif
+#if defined(USE_NXDN)
 		m_txNXDNData.clear();
+#endif
+#if defined(USE_POCSAG)
 		m_txPOCSAGData.clear();
+#endif
+#if defined(USE_FM)
 		m_txFMData.clear();
+#endif
 	}
 }

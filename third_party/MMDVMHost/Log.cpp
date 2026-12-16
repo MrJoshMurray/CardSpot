@@ -90,8 +90,14 @@ void Log(unsigned int level, const char* fmt, ...)
 		::fflush(stdout);
 	}
 
-	if (level == 6U)		// Fatal
+	if (level == 6U) {		// Fatal
+#if defined(MMDVM_EMBEDDED)
+		extern void MMDVMHostRequestStop();
+		MMDVMHostRequestStop();	// DMR Hotspot: stop the host thread, not the whole app
+#else
 		exit(1);
+#endif
+	}
 }
 
 void WriteJSON(const std::string& topLevel, nlohmann::json& json)

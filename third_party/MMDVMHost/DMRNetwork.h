@@ -35,29 +35,30 @@ class CDMRNetwork
 {
 public:
 	CDMRNetwork(const std::string& gatewayAddress, unsigned short gatewayPort, const std::string& localAddress, unsigned short localPort, unsigned int id, bool duplex, bool slot1, bool slot2, bool debug);
-	~CDMRNetwork();
+	virtual ~CDMRNetwork();
 
-	bool open();
+	virtual bool open();
 
-	void enable(bool enabled);
+	virtual void enable(bool enabled);
 
-	bool read(CDMRData& data, TrunkingCommandParameters& command);
+	virtual bool read(CDMRData& data, TrunkingCommandParameters& command);
 
-	bool write(const CDMRData& data);
+	virtual bool write(const CDMRData& data);
 
-	bool writeRadioPosition(unsigned int id, const unsigned char* data);
+	virtual bool writeRadioPosition(unsigned int id, const unsigned char* data);
 
-	bool writeTalkerAlias(unsigned int id, unsigned char type, const unsigned char* data);
+	virtual bool writeTalkerAlias(unsigned int id, unsigned char type, const unsigned char* data);
 
-	bool wantsBeacon();
+	virtual bool wantsBeacon();
 
-	void clock(unsigned int ms);
+	virtual void clock(unsigned int ms);
 
-	bool isConnected() const;
+	virtual bool isConnected() const;
 
-	void close();
+	virtual void close();
 
-private: 
+// Protected (not private) so that CDMRDirectNetwork can build on it.
+protected: 
 	std::string      m_addressStr;
 	sockaddr_storage m_addr;
 	unsigned int     m_addrLen;
@@ -76,7 +77,7 @@ private:
 	std::mt19937     m_random;
 	CTimer           m_pingTimer;
 
-	bool writePing();
+	virtual bool writePing();
 
 	bool write(const unsigned char* data, unsigned int length);
 };

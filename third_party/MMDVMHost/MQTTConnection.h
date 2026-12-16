@@ -16,10 +16,12 @@
  *   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
+// DMR Hotspot: this replaces upstream's MQTT client. The class keeps the same interface, but nothing goes over
+// the network: every publish() is handed to the app (the event sink below), which shows the calls and the log.
+// There is no broker and no libmosquitto.
+
 #if !defined(MQTTPUBLISHER_H)
 #define	MQTTPUBLISHER_H
-
-#include <mosquitto.h>
 
 #include <vector>
 #include <string>
@@ -29,6 +31,11 @@ enum class MQTT_QOS : int {
 	AT_LEAST_ONCE = 1,
 	EXACTLY_ONCE  = 2
 };
+
+// Called on the host's thread for each message: topic "log" (a log line) or "json" (an event).
+typedef void (*MMDVMHostEventSink)(const char* topic, const char* text, void* context);
+
+void MMDVMHostSetEventSink(MMDVMHostEventSink sink, void* context);
 
 class CMQTTConnection {
 public:
@@ -44,23 +51,7 @@ public:
 	void close();
 
 private:
-	std::string    m_host;
-	unsigned short m_port;
-	std::string    m_name;
-	bool           m_authEnabled;
-	std::string    m_username;
-	std::string    m_password;
-	std::vector<std::pair<std::string, void (*)(const unsigned char*, unsigned int)>> m_subs;
-	unsigned int   m_keepalive;
-	MQTT_QOS       m_qos;
-	mosquitto*     m_mosq;
-	bool           m_connected;
-
-	static void onConnect(mosquitto* mosq, void* obj, int rc);
-	static void onSubscribe(mosquitto* mosq, void* obj, int mid, int qosCount, const int* grantedQOS);
-	static void onMessage(mosquitto* mosq, void* obj, const mosquitto_message* message);
-	static void onDisconnect(mosquitto* mosq, void* obj, int rc);
+	bool m_open;
 };
 
 #endif
-
