@@ -1,9 +1,8 @@
 # MMDVMHost in CardSpot
 
 This folder is G4KLX's [MMDVM-Host](https://github.com/g4klx/MMDVM-Host) at commit
-`deb5efe6112863854f7fe7d5f94792d532feea35` ("Merge pull request #900", 05-Nov-2026), the same commit
-[MMDVM-Host-P4](https://github.com/marrold/MMDVM-Host-P4) is built on. `DMRDirectNetwork.cpp/.h` come from
-MMDVM-Host-P4's `host/` folder (Matthew's reinstated direct login to a DMR master).
+`deb5efe6112863854f7fe7d5f94792d532feea35` ("Merge pull request #900", 05-Nov-2026). `DMRDirectNetwork.cpp/.h`
+are Matthew's reinstated direct login to a DMR master.
 
 The app builds it as a library and runs `CMMDVMHost::run()` on a thread. Every change to the upstream files is small
 and marked with a `CardSpot` comment. `git log -- third_party/MMDVMHost` shows them as their own commit after the
@@ -16,7 +15,7 @@ untouched import.
 | `Log.cpp` | A fatal log line stops the host thread instead of calling `exit()`. |
 | `MQTTConnection.h/.cpp` | Replaced: the same class, but `publish()` hands each log line and JSON event to the app. No broker, no libmosquitto. |
 | `Modem.cpp` | `setTXInhibit()` only touches the queues of modes that are built (upstream does not compile without every mode). |
-| `DMRNetwork.h` | Virtual methods and protected members so `CDMRDirectNetwork` can extend it (the hunk from MMDVM-Host-P4's `0007-dmr-dstar.patch`). |
+| `DMRNetwork.h` | Virtual methods and protected members so `CDMRDirectNetwork` can extend it (Matthew's change). |
 | `DMRDirectNetwork.cpp` | Logs in as soon as the network opens, instead of after the first 10 s retry interval. |
 | `GitVersion.h` | Added: the upstream commit, which the Makefile would normally generate. |
 

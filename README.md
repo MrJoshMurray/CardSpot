@@ -53,8 +53,7 @@ starts. A `DMRIds.dat` placed there replaces the copy that ships with the app (u
 
 ## How it works
 
-`third_party/MMDVMHost` is MMDVMHost at the commit
-[MMDVM-Host-P4](https://github.com/marrold/MMDVM-Host-P4) is built on, with Matthew's direct master login. The app
+`third_party/MMDVMHost` is MMDVMHost at upstream commit `deb5efe`, with Matthew's direct master login added. The app
 builds it as a library and runs it on a thread; its log lines and JSON events come straight back into the app instead
 of going to an MQTT broker. [README-CardSpot.md](third_party/MMDVMHost/README-CardSpot.md) lists every change
 made to the upstream files.
@@ -101,5 +100,4 @@ simulator with `LD_PRELOAD=/tmp/ioctl_shim.so`.
 GPL-2.0-or-later, because MMDVMHost is GPL (see `LICENSE`). The app's frame (screens, input, packaging) started from
 M5Stack's CardputerZero template, which is MIT (`LICENSE-TEMPLATE-MIT`).
 
-MMDVMHost is by Jonathan Naylor G4KLX and others. The direct master login is from Matthew's
-[MMDVM-Host-P4](https://github.com/marrold/MMDVM-Host-P4).
+MMDVMHost is by Jonathan Naylor G4KLX and others. The direct master login (`DMRDirectNetwork`) is Matthew's.
