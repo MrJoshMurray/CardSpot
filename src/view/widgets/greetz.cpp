@@ -84,12 +84,14 @@ void Greetz::show() {
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_HIDDEN);
     draw_frame();
     lv_timer_resume(timer_);
+    music_.play();
 }
 
 void Greetz::hide() {
     if (!core_obj_) return;
     lv_timer_pause(timer_);
     lv_obj_add_flag(core_obj_, LV_OBJ_FLAG_HIDDEN);
+    music_.stop();
 }
 
 bool Greetz::visible() const {

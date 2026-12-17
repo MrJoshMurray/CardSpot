@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "audio/chiptune.h"
 #include "base_widget.h"
 
 #include <cstdint>
@@ -14,7 +15,7 @@
 namespace view::widgets {
 
 // The F12 easter egg: an old-school demo screen. A starfield, copper bars and a sine-wave scroller in a chunky
-// 8x8 font, drawn into a full-screen canvas until ESC.
+// 8x8 font, drawn into a full-screen canvas, with a chiptune, until ESC.
 class Greetz : public BaseWidgets {
 public:
     explicit Greetz(lv_obj_t* parent) : BaseWidgets(parent) {}
@@ -47,6 +48,7 @@ private:
     uint32_t frame_{0};
     uint32_t seed_{12345};
     int scroll_{0};
+    audio::Chiptune music_;
 };
 
 } // namespace view::widgets
