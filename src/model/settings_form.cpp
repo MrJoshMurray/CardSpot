@@ -430,7 +430,9 @@ const char* SettingsForm::title(int row) const {
 
 std::string SettingsForm::value(int row) const {
     if (editing_ && row == selected_) {
-        return ((row == Password || row == DapnetKey) ? std::string(buffer_.size(), '*') : buffer_) + "_";
+        // Passwords are shown while being typed, so typos can be seen, and starred
+        // again once saved.
+        return buffer_ + "_";
     }
     const auto& s = settings_;
     switch (row) {

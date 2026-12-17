@@ -46,6 +46,12 @@ struct EvdevKeypad {
     bool router_event_pending{false};
     uint32_t router_key{0};
     bool router_pressed{false};
+    bool cardputer_keyboard{false};   // the built-in TCA8418 keyboard
+    bool shift_held{false};
+    bool shift_tapped{false};         // Shift pressed and let go: shifts the next letter
+    bool shift_used{false};           // a key was typed while Shift was held
+    bool caps_lock{false};
+    std::array<uint32_t, KEY_MAX + 1> pressed_as{};   // what each held key was sent as
 };
 #endif
 
@@ -183,6 +189,46 @@ void key_event_cb(lv_event_t* event) {
 }
 
 #if !USE_DESKTOP
+// The Cardputer keyboard's Sym layer sends these codes, which the console keymap
+// (/usr/share/keymaps/tca8418_keypad_m5stack_keymap.map) turns into symbols.
+uint32_t map_cardputer_symbol(uint16_t code) {
+    switch (code) {
+        case 26: return '!';
+        case 27: return '@';
+        case 39: return '#';
+        case 40: return '$';
+        case 41: return '%';
+        case 43: return '^';
+        case 51: return '&';
+        case 52: return '*';
+        case 53: return '(';
+        case 94: return ')';
+        case 55: return '~';
+        case 69: return '`';
+        case 70: return '_';
+        case 71: return '-';
+        case 72: return '+';
+        case 73: return '=';
+        case 74: return '[';
+        case 75: return ']';
+        case 76: return '{';
+        case 77: return '}';
+        case 79: return ';';
+        case 80: return ':';
+        case 81: return '\'';
+        case 82: return '"';
+        case 83: return '<';
+        case 85: return '>';
+        case 86: return '\\';
+        case 89: return '|';
+        case 90: return ',';
+        case 91: return '.';
+        case 92: return '/';
+        case 93: return '?';
+        default: return 0;
+    }
+}
+
 uint32_t map_evdev_key(uint16_t code) {
     switch (code) {
         case KEY_ESC:
@@ -205,38 +251,68 @@ uint32_t map_evdev_key(uint16_t code) {
             return kKeyVolumeDown;
         case KEY_VOLUMEUP:
             return kKeyVolumeUp;
-        case KEY_U:
-            return 'u';
-        case KEY_I:
-            return 'i';
-        case KEY_F:
-            return 'f';
-        case KEY_X:
-            return 'x';
-        case KEY_Z:
-            return 'z';
-        case KEY_C:
-            return 'c';
+        // Every letter, so text rows in Settings can be typed. H opens the key guide
+        // in app.cpp unless a row is being typed.
+        case KEY_A:
+            return 'a';
         case KEY_B:
             return 'b';
-        case KEY_Q:
-            return 'q';
+        case KEY_C:
+            return 'c';
+        case KEY_D:
+            return 'd';
+        case KEY_E:
+            return 'e';
+        case KEY_F:
+            return 'f';
+        case KEY_G:
+            return 'g';
+        case KEY_H:
+            return 'h';
+        case KEY_I:
+            return 'i';
+        case KEY_J:
+            return 'j';
+        case KEY_K:
+            return 'k';
+        case KEY_L:
+            return 'l';
         case KEY_M:
             return 'm';
-        case KEY_W:
-            return 'w';
-        case KEY_S:
-            return 's';
-        case KEY_R:
-            return 'r';
         case KEY_N:
             return 'n';
+        case KEY_O:
+            return 'o';
+        case KEY_P:
+            return 'p';
+        case KEY_Q:
+            return 'q';
+        case KEY_R:
+            return 'r';
+        case KEY_S:
+            return 's';
+        case KEY_T:
+            return 't';
+        case KEY_U:
+            return 'u';
+        case KEY_V:
+            return 'v';
+        case KEY_W:
+            return 'w';
+        case KEY_X:
+            return 'x';
+        case KEY_Y:
+            return 'y';
+        case KEY_Z:
+            return 'z';
         case KEY_COMMA:
             return ',';
         case KEY_DOT:
             return '.';
         case KEY_SLASH:
             return '/';
+        case KEY_MINUS:
+            return '-';
         case KEY_0:
             return '0';
         case KEY_1:
@@ -264,7 +340,6 @@ uint32_t map_evdev_key(uint16_t code) {
             return '8';
         case KEY_SYSRQ:
             return kKeyPrintScreen;
-        case KEY_H:
         case KEY_HELP:
             return kKeyHelp;
         default:
@@ -305,9 +380,45 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
             continue;
         }
 
-        const auto key = map_evdev_key(input.code);
-        if (!key || input.value == 2) {
+        if (input.code > KEY_MAX || input.value == 2) {
             continue;
+        }
+
+        if (input.code == KEY_LEFTSHIFT || input.code == KEY_RIGHTSHIFT) {
+            if (input.value) {
+                keypad->shift_held = true;
+                keypad->shift_used = false;
+            } else {
+                keypad->shift_held = false;
+                // A tap on its own shifts the next letter, as the Cardputer's Aa key
+                // is awkward to hold.
+                keypad->shift_tapped = !keypad->shift_used;
+            }
+            continue;
+        }
+        if (input.code == KEY_CAPSLOCK) {
+            if (input.value) keypad->caps_lock = !keypad->caps_lock;
+            continue;
+        }
+
+        uint32_t key = 0;
+        if (input.value) {
+            if (keypad->cardputer_keyboard) key = map_cardputer_symbol(input.code);
+            if (!key) key = map_evdev_key(input.code);
+            if (!key) continue;
+
+            if (key >= 'a' && key <= 'z') {
+                const bool shifted = keypad->shift_held || keypad->shift_tapped;
+                if (shifted != keypad->caps_lock) key = key - 'a' + 'A';
+            }
+            if (keypad->shift_held) keypad->shift_used = true;
+            keypad->shift_tapped = false;
+            keypad->pressed_as[input.code] = key;
+        } else {
+            // Release the key as whatever it was pressed as, even if Shift changed since.
+            key = keypad->pressed_as[input.code];
+            keypad->pressed_as[input.code] = 0;
+            if (!key) continue;
         }
 
         keypad->key = key;
@@ -339,6 +450,10 @@ void evdev_delete_cb(lv_event_t* event) {
 lv_indev_t* create_keypad_from_fd(int fd) {
     auto* keypad = new EvdevKeypad;
     keypad->fd = fd;
+    char name[64] = {};
+    if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0) {
+        keypad->cardputer_keyboard = std::strstr(name, "tca8418") != nullptr;
+    }
 
     auto* indev = lv_indev_create();
     if (!indev) {
