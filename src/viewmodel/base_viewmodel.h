@@ -87,6 +87,14 @@ public:
     void set_settings(const hotspot::Settings& settings);
     // Opens the Settings page on a copy of the settings, with the modem ports found now.
     void open_settings(const std::vector<hotspot::ModemPort>& modems);
+    // Where the P25 talkgroup list comes from (P25Hosts.json and P25HostsPrivate.txt), read each time
+    // Settings opens.
+    void set_p25_host_files(std::string hosts_json, std::string private_hosts) {
+        p25_hosts_json_ = std::move(hosts_json);
+        p25_private_hosts_ = std::move(private_hosts);
+    }
+    void settings_pick_move(int direction);
+    int settings_selected_row() const { return model_.form().selected(); }
     // Leaves the Settings page. True when settings changed: settings() then holds the new ones.
     bool close_settings();
     bool settings_editing() const { return model_.form().editing(); }
@@ -118,6 +126,8 @@ private:
 
     model::BaseModel model_;
     hotspot::Settings settings_;
+    std::string p25_hosts_json_;
+    std::string p25_private_hosts_;
     bool toggle_requested_ = false;
     hotspot::Status last_status_;
 

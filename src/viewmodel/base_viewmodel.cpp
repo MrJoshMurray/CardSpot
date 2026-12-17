@@ -125,7 +125,8 @@ void BaseViewModel::set_settings(const hotspot::Settings& settings) {
 void BaseViewModel::open_settings(const std::vector<hotspot::ModemPort>& modems) {
     std::vector<std::pair<std::string, std::string>> choices;
     for (const auto& modem : modems) choices.emplace_back(modem.path, modem.label);
-    model_.form().open(settings_, std::move(choices));
+    model_.form().open(settings_, std::move(choices),
+                       model::load_p25_talkgroups(p25_hosts_json_, p25_private_hosts_));
     publish_settings();
     show_page(model::AppPage::Settings);
 }
@@ -160,6 +161,11 @@ void BaseViewModel::settings_type(char c) {
     publish_settings();
 }
 
+void BaseViewModel::settings_pick_move(int direction) {
+    model_.form().pick_move(direction);
+    publish_settings();
+}
+
 void BaseViewModel::settings_backspace() {
     model_.form().backspace();
     publish_settings();
@@ -178,6 +184,24 @@ void BaseViewModel::settings_cancel_edit() {
 
 void BaseViewModel::publish_settings() {
     const auto& form = model_.form();
+    if (form.picking()) {
+        // The rows show the talkgroup list instead, the chosen one kept two rows from the top where possible.
+        const int count = form.pick_count();
+        const int selected = form.pick_index();
+        const int first = std::clamp(selected - 2, 0, std::max(0, count - kSettingRows));
+        for (int row = 0; row < kSettingRows; ++row) {
+            const int index = first + row;
+            setting_title_subjects_[row].set(form.pick_title(index).c_str());
+            setting_value_subjects_[row].set(form.pick_label(index).c_str());
+        }
+        setting_selected_subject_.set(selected - first);
+        setting_editing_subject_.set(true);
+        setting_hint_subject_.set(form.hint());
+        char position[16];
+        std::snprintf(position, sizeof(position), "%d/%d", selected + 1, count);
+        setting_position_subject_.set(position);
+        return;
+    }
     const auto rows = form.rows();
     const int count = static_cast<int>(rows.size());
     const int selected = form.selected_index();

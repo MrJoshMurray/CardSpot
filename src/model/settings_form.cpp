@@ -81,9 +81,22 @@ std::string format_mhz(unsigned int hz) {
     return text;
 }
 
-void SettingsForm::open(const hotspot::Settings& settings, std::vector<std::pair<std::string, std::string>> modems) {
+void SettingsForm::open(const hotspot::Settings& settings, std::vector<std::pair<std::string, std::string>> modems,
+                        std::vector<model::P25Talkgroup> talkgroups) {
     settings_ = settings;
     modems_ = std::move(modems);
+    talkgroups_.clear();
+    if (!talkgroups.empty()) {
+        talkgroups_.push_back({0, "None (link from radio)"});
+        for (auto& tg : talkgroups) talkgroups_.push_back(std::move(tg));
+        // Keep a talkgroup that is set but not in the list, so it is still shown.
+        const auto set = settings_.p25_talkgroup;
+        if (set && std::none_of(talkgroups_.begin(), talkgroups_.end(), [&](const auto& t) { return t.number == set; })) {
+            auto at = std::find_if(talkgroups_.begin() + 1, talkgroups_.end(), [&](const auto& t) { return t.number > set; });
+            talkgroups_.insert(at, {set, "(not in the list)"});
+        }
+    }
+    picking_ = false;
     // Keep a port that is set but not plugged in right now, so it can still be chosen.
     if (settings_.modem_port != "auto") {
         const bool listed = std::any_of(modems_.begin(), modems_.end(),
@@ -278,12 +291,66 @@ std::string SettingsForm::raw_value(int row) const {
 bool SettingsForm::begin_edit() {
     if (editing_ || !is_text_row(selected_)) return false;
     editing_ = true;
+    if (selected_ == P25Talkgroup && talkgroups_.size() > 1) {
+        picking_ = true;
+        search_.clear();
+        pick_ = 0;
+        for (size_t i = 0; i < talkgroups_.size(); ++i) {
+            if (talkgroups_[i].number == settings_.p25_talkgroup) pick_ = static_cast<int>(i);
+        }
+        return true;
+    }
     // A password is typed afresh rather than shown.
     buffer_ = (selected_ == Password || selected_ == DapnetKey) ? std::string() : raw_value(selected_);
     return true;
 }
 
+void SettingsForm::pick_move(int direction) {
+    if (!picking_) return;
+    search_.clear();
+    pick_ = std::clamp(pick_ + direction, 0, pick_count() - 1);
+}
+
+// Jumps to the first talkgroup whose number starts with the digits typed so far.
+void SettingsForm::pick_find() {
+    for (size_t i = 1; i < talkgroups_.size(); ++i) {
+        if (std::to_string(talkgroups_[i].number).rfind(search_, 0) == 0) {
+            pick_ = static_cast<int>(i);
+            return;
+        }
+    }
+    search_.pop_back();   // nothing starts with that: ignore the digit
+}
+
+std::string SettingsForm::pick_title(int index) const {
+    if (index < 0 || index >= pick_count()) return {};
+    const auto number = talkgroups_[static_cast<size_t>(index)].number;
+    return number ? std::to_string(number) : "None";
+}
+
+std::string SettingsForm::pick_label(int index) const {
+    if (index < 0 || index >= pick_count()) return {};
+    std::string label = talkgroups_[static_cast<size_t>(index)].label;
+    if (label.size() > 30) label = label.substr(0, 29) + "~";
+    return label;
+}
+
 void SettingsForm::type(char c) {
+    if (picking_) {
+        switch (c) {
+            case 'f': case 'F': pick_move(-1); break;
+            case 'x': case 'X': pick_move(1); break;
+            case 'z': case 'Z': pick_move(-6); break;
+            case 'c': case 'C': pick_move(6); break;
+            default:
+                if (std::isdigit(static_cast<unsigned char>(c)) && search_.size() < 5) {
+                    search_ += c;
+                    pick_find();
+                }
+                break;
+        }
+        return;
+    }
     if (!editing_ || buffer_.size() >= 64) return;
     switch (selected_) {
         case Callsign:
@@ -326,16 +393,28 @@ void SettingsForm::type(char c) {
 }
 
 void SettingsForm::backspace() {
+    if (picking_) {
+        if (!search_.empty()) search_.pop_back();
+        return;
+    }
     if (editing_ && !buffer_.empty()) buffer_.pop_back();
 }
 
 void SettingsForm::cancel_edit() {
     editing_ = false;
+    picking_ = false;
+    search_.clear();
     buffer_.clear();
 }
 
 std::string SettingsForm::commit_edit() {
     if (!editing_) return {};
+    if (picking_) {
+        settings_.p25_talkgroup = talkgroups_[static_cast<size_t>(pick_)].number;
+        cancel_edit();
+        changed_ = true;
+        return {};
+    }
     auto& s = settings_;
     const std::string text = buffer_;
     switch (selected_) {
@@ -470,7 +549,18 @@ std::string SettingsForm::value(int row) const {
             std::snprintf(text, sizeof(text), "%03X", s.p25_nac & 0xFFF);
             return text;
         }
-        case P25Talkgroup: return s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : "None (link from radio)";
+        case P25Talkgroup: {
+            if (!s.p25_talkgroup) return "None (link from radio)";
+            std::string text = std::to_string(s.p25_talkgroup);
+            for (const auto& tg : talkgroups_) {
+                if (tg.number == s.p25_talkgroup && tg.label != "(not in the list)") {
+                    text += " " + tg.label;
+                    break;
+                }
+            }
+            if (text.size() > 26) text = text.substr(0, 25) + "~";
+            return text;
+        }
         case PocsagEnabled: return s.pocsag_enabled ? "On" : "Off";
         case PocsagFrequency: return format_mhz(s.pocsag_frequency_hz);
         case DapnetKey: return s.dapnet_auth_key.empty() ? "not set" : "******";
@@ -479,6 +569,8 @@ std::string SettingsForm::value(int row) const {
 }
 
 const char* SettingsForm::hint() const {
+    if (picking_) return "F/X move  Z/C page  0-9 find  ENTER pick";
+    if (selected_ == P25Talkgroup && talkgroups_.size() > 1) return "F/X row   ENTER choose   ESC done";
     if (editing_) return "Type   ENTER save   ESC cancel";
     if (is_text_row(selected_)) {
         const bool steps = selected_ == RxFrequency || selected_ == TxFrequency || selected_ == RxOffset

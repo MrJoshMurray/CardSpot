@@ -518,6 +518,9 @@ target_include_directories(${PROJECT_NAME}_model
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
 )
 
+# The P25 talkgroup list is read from P25Hosts.json.
+target_link_libraries(${PROJECT_NAME}_model PUBLIC nlohmann_json::nlohmann_json)
+
 # ====================================================
 # View sources
 # ====================================================

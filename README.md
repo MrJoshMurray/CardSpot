@@ -52,7 +52,7 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | RX / TX offset, TX level | Hat calibration, as on Pi-Star. |
 | DMR, P25 | Each mode on or off. A mode's own rows are hidden while it is off. |
 | P25 NAC | 3 hex digits (293 by default); your radio's must match. |
-| P25 talkgroup | A reflector to stay linked to. None: transmit on a talkgroup from your radio and the gateway links to it. |
+| P25 talkgroup | A reflector to stay linked to. None: transmit on a talkgroup from your radio and the gateway links to it. `ENTER` lists the downloaded reflectors: `F` / `X` move, `Z` / `C` page, digits jump to a number, `ENTER` picks. |
 | POCSAG | On or off. |
 | POCSAG freq | The paging frequency, 439.9875 MHz by default (DAPNET's in Europe). |
 | DAPNET key | The auth key of your transmitter on DAPNET. Shown as stars. |

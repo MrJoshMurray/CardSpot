@@ -142,6 +142,10 @@ private:
                 view_model_.settings_cancel_edit();
             } else if (key == LV_KEY_BACKSPACE || key == LV_KEY_DEL) {
                 view_model_.settings_backspace();
+            } else if (key == LV_KEY_UP || key == LV_KEY_DOWN) {
+                view_model_.settings_pick_move(key == LV_KEY_UP ? -1 : 1);
+            } else if (key == LV_KEY_LEFT || key == LV_KEY_RIGHT) {
+                view_model_.settings_pick_move(key == LV_KEY_LEFT ? -6 : 6);
             } else if (printable(key)) {
                 view_model_.settings_type(static_cast<char>(key));
             }
@@ -390,6 +394,7 @@ int Application::run() {
                                             "# for example:\n# 10200 p25.example.org 41000\n";
         }
         paths.p25.private_hosts = private_hosts.string();
+        view_model.set_p25_host_files(paths.p25.hosts_json, paths.p25.private_hosts);
     }
     auto start_hotspot = [&] { engine.start(view_model.settings(), paths); };
 
@@ -417,11 +422,18 @@ int Application::run() {
     start_hotspot();
 
     if (const char* page = std::getenv("CARDSPOT_PAGE")) {
-        // For screenshots: log, info or settings.
+        // For screenshots: log, info, settings or talkgroups (the P25 talkgroup list open).
         const std::string which = page;
         if (which == "log") view_model.show_page(model::AppPage::Log);
         else if (which == "info") view_model.show_page(model::AppPage::Info);
-        else if (which == "settings") view_model.open_settings(hotspot::Engine::find_modems());
+        else if (which == "settings" || which == "talkgroups") view_model.open_settings(hotspot::Engine::find_modems());
+        if (which == "talkgroups") {
+            for (int i = 0; i < model::SettingsForm::RowCount &&
+                            view_model.settings_selected_row() != model::SettingsForm::P25Talkgroup; ++i) {
+                view_model.settings_select(1);
+            }
+            view_model.settings_begin_edit();
+        }
     }
 
     uint64_t shown_revision = ~0ULL;

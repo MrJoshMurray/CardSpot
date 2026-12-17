@@ -7,6 +7,7 @@
 #pragma once
 
 #include "hotspot/hotspot_settings.h"
+#include "p25_talkgroups.h"
 
 #include <string>
 #include <utility>
@@ -48,8 +49,10 @@ public:
     // The rows shown, in order: those for a mode that is off (and TX freq on simplex) are left out.
     std::vector<int> rows() const;
 
-    // Starts editing a copy of these settings. modems: (path, label) pairs for the Modem row.
-    void open(const hotspot::Settings& settings, std::vector<std::pair<std::string, std::string>> modems);
+    // Starts editing a copy of these settings. modems: (path, label) pairs for the Modem row; talkgroups: the
+    // P25 reflectors to pick from on the P25 talkgroup row.
+    void open(const hotspot::Settings& settings, std::vector<std::pair<std::string, std::string>> modems,
+              std::vector<model::P25Talkgroup> talkgroups = {});
 
     const hotspot::Settings& settings() const { return settings_; }
     bool changed() const { return changed_; }
@@ -70,6 +73,15 @@ public:
     std::string commit_edit();
     void cancel_edit();
 
+    // ENTER on the P25 talkgroup row opens a list of the known talkgroups instead of typing (when there are
+    // any). F/X (or up/down) move, Z/C page, digits jump to a number, ENTER picks, ESC cancels.
+    bool picking() const { return picking_; }
+    void pick_move(int direction);
+    int pick_count() const { return static_cast<int>(talkgroups_.size()); }
+    int pick_index() const { return pick_; }
+    std::string pick_title(int index) const;
+    std::string pick_label(int index) const;
+
     const char* title(int row) const;
     std::string value(int row) const;
     // A key hint for the bottom of the page.
@@ -85,6 +97,11 @@ private:
     bool editing_ = false;
     bool changed_ = false;
     std::string buffer_;
+    std::vector<model::P25Talkgroup> talkgroups_;   // "None" first, then by number
+    bool picking_ = false;
+    int pick_ = 0;
+    std::string search_;
+    void pick_find();
 };
 
 struct NetworkPreset {
