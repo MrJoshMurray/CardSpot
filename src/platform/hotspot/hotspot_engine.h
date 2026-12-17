@@ -151,6 +151,10 @@ private:
     Status status_;
     std::thread thread_;
     std::vector<std::thread> gateway_threads_;
+    // Fetches the P25 reflector list while the hotspot cannot start yet (say, no DMR ID), so it is ready.
+    std::thread refresh_thread_;
+    std::atomic<bool> refresh_stop_{false};
+    void stop_refresh();
     std::atomic<bool> stop_{false};
     bool started_{false};
     bool demo_{false};

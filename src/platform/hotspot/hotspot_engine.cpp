@@ -5,6 +5,7 @@
  */
 
 #include "hotspot_engine.h"
+#include "dvref_hosts.h"
 
 #include "DMRDirectNetwork.h"
 #include "Log.h"
@@ -116,6 +117,12 @@ void Engine::start(const Settings& settings, const Paths& paths) {
         status_.engine = EngineState::NeedsSetup;
         status_.problem = why;
         ++status_.revision;
+        if (settings.p25_enabled && !demo_) {
+            refresh_stop_ = false;
+            refresh_thread_ = std::thread([this, hosts = paths.p25.hosts_json, callsign = settings.callsign] {
+                refresh_dvref_p25_hosts(hosts, callsign, refresh_stop_, [](const std::string&) {});
+            });
+        }
         return;
     }
 
@@ -139,11 +146,16 @@ void Engine::start(const Settings& settings, const Paths& paths) {
     ++status_.revision;
     g_gateway_engine = this;
     if (settings.p25_enabled) {
-        gateway_threads_.emplace_back(&Engine::run_gateway, this,
-            Gateway{"P25", &p25gw_main, &P25GatewayResetStop, paths.gateway_ini,
+        Gateway p25{"P25", &p25gw_main, &P25GatewayResetStop, paths.gateway_ini,
                     [settings, paths](std::string& error) {
                         return write_p25_gateway_ini(paths.gateway_ini, settings, paths.p25, error);
-                    }});
+                    }};
+        // Bring the reflector list up to date from DVRef first (when it is due), so the gateway starts with it.
+        gateway_threads_.emplace_back([this, p25, settings, paths] {
+            refresh_dvref_p25_hosts(paths.p25.hosts_json, settings.callsign, stop_,
+                                    [](const std::string& line) { CardSpotGatewayEvent("DVRef", "log", line.c_str()); });
+            run_gateway(p25);
+        });
     }
     if (settings.pocsag_enabled) {
         gateway_threads_.emplace_back(&Engine::run_gateway, this,
@@ -155,7 +167,13 @@ void Engine::start(const Settings& settings, const Paths& paths) {
     thread_ = std::thread(&Engine::run_thread, this, settings, paths);
 }
 
+void Engine::stop_refresh() {
+    refresh_stop_ = true;
+    if (refresh_thread_.joinable()) refresh_thread_.join();
+}
+
 void Engine::stop() {
+    stop_refresh();
     if (!started_) {
         return;
     }

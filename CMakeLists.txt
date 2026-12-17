@@ -435,6 +435,7 @@ target_compile_definitions(${PROJECT_NAME}_platform
         APP_FRAMEBUFFER_DEVICE="${APP_FRAMEBUFFER_DEVICE}"
         APP_DRM_DEVICE="${APP_DRM_DEVICE}"
         APP_DRM_CONNECTOR_ID=${APP_DRM_CONNECTOR_ID}
+        CARDSPOT_VERSION="${PROJECT_VERSION}"
 )
 
 # ====================================================

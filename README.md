@@ -69,10 +69,14 @@ logged in and how many pages it has sent.
 
 ## P25 reflectors
 
-P25Gateway needs a list of reflectors, and CardSpot does not ship one. Put either or both in `~/.config/cardspot/`:
+P25Gateway needs a list of reflectors. CardSpot downloads it from [DVRef](https://dvref.com/docs/api-guide/) when P25 is
+on, and keeps it in `~/.config/cardspot/`:
 
-- **`P25Hosts.json`**: the standard list from DVRef (the file WPSD and Pi-Star use). Copy one from a hotspot you have, or
-  download it with your own access to a hostfile service. The gateway re-reads it every hour.
+- **`P25Hosts.json`**: DVRef's public P25 reflector list, fetched when the hotspot starts, at most once a day. DVRef
+  allows each address one anonymous fetch every six hours and asks who is fetching, so CardSpot sends your callsign
+  (set it first) and this project's page as the contact. After a failed fetch it waits six hours, or as long as DVRef
+  says; `P25Hosts.json.next` holds the time of the next try (delete it to try sooner). A failed fetch keeps the last
+  list. The data is DVRef's, under CC BY 4.0. The gateway re-reads the file every hour.
 - **`P25HostsPrivate.txt`**: one reflector per line, `talkgroup address port`, for example `10200 p25.example.org 41000`.
   CardSpot creates it the first time, with a short note at the top.
 

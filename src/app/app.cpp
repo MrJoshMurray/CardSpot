@@ -365,7 +365,7 @@ int Application::run() {
     if (const char* demo = std::getenv("CARDSPOT_DEMO"); demo && demo[0] == '1') {
         engine.set_demo(true);
     }
-    // P25: a P25Hosts.json you put in the user directory, else an empty list (P25Gateway needs a file), plus the
+    // P25: P25Hosts.json in the user directory, kept up to date from DVRef, plus the
     // private hosts file ("TG address port" lines), made with a short how-to the first time.
     hotspot::Engine::Paths paths;
     paths.ini = ini_path;
@@ -378,14 +378,12 @@ int Application::run() {
         paths.p25.audio_dir = audio.empty() ? std::string() : audio.string();
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
+        // Downloaded from DVRef when P25 is on (see dvref_hosts.h); an empty list until then.
         const auto hosts = dir / "P25Hosts.json";
-        if (std::filesystem::exists(hosts, ec)) {
-            paths.p25.hosts_json = hosts.string();
-        } else {
-            const auto none = dir / "P25Hosts-none.json";
-            std::ofstream(none) << "{\"reflectors\":[]}\n";
-            paths.p25.hosts_json = none.string();
+        if (!std::filesystem::exists(hosts, ec)) {
+            std::ofstream(hosts) << "{\"reflectors\":[]}\n";
         }
+        paths.p25.hosts_json = hosts.string();
         const auto private_hosts = dir / "P25HostsPrivate.txt";
         if (!std::filesystem::exists(private_hosts, ec)) {
             std::ofstream(private_hosts) << "# P25 reflectors you add by hand, one per line: talkgroup address port\n"
