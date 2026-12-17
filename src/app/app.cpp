@@ -10,6 +10,7 @@
 #include "application_config.h"
 #include "asset_manager.h"
 #include "base_viewmodel.h"
+#include "greetz.h"
 #include "help_popup.h"
 #include "hotspot/hotspot_engine.h"
 #include "hotspot/hotspot_settings.h"
@@ -116,9 +117,11 @@ public:
         : view_model_(view_model),
           on_settings_saved_(std::move(on_settings_saved)),
           toast_(std::make_unique<view::widgets::Toast>(lv_layer_top(), view_model, assets)),
-          help_popup_(std::make_unique<view::widgets::HelpPopup>(lv_layer_top(), view_model, assets)) {
+          help_popup_(std::make_unique<view::widgets::HelpPopup>(lv_layer_top(), view_model, assets)),
+          greetz_(std::make_unique<view::widgets::Greetz>(lv_layer_top())) {
         toast_->build();
         help_popup_->build();
+        greetz_->build();
         platform::set_global_key_listener(global_key_listener, this);
         platform::set_key_release_listener(key_release_listener, this);
     }
@@ -127,6 +130,8 @@ public:
         platform::clear_key_release_listener(key_release_listener, this);
         platform::clear_global_key_listener(global_key_listener, this);
     }
+
+    void show_greetz() { greetz_->show(); }
 
     void show(const std::string& text, view::widgets::ToastTone tone = view::widgets::ToastTone::Default,
               uint32_t ms = 2200) {
@@ -188,6 +193,18 @@ private:
                     toast_->show("Screenshot failed: " + result.error, view::widgets::ToastTone::Error, 3200);
                 }
             }
+            return true;
+        }
+
+        // F12: the greetz demo, which takes every key until ESC.
+        if (greetz_->visible()) {
+            if (key == LV_KEY_ESC && !long_pressed) greetz_->hide();
+            return true;
+        }
+        if (key == platform::kKeyF12 && !long_pressed) {
+            toast_->hide();
+            if (help_popup_->visible()) help_popup_->hide();
+            greetz_->show();
             return true;
         }
 
@@ -271,6 +288,7 @@ private:
     std::function<void()> on_settings_saved_;
     std::unique_ptr<view::widgets::Toast> toast_;
     std::unique_ptr<view::widgets::HelpPopup> help_popup_;
+    std::unique_ptr<view::widgets::Greetz> greetz_;
     uint32_t exit_key_pressed_{0};
     bool exit_armed_{false};
 };
@@ -423,11 +441,12 @@ int Application::run() {
     start_hotspot();
 
     if (const char* page = std::getenv("CARDSPOT_PAGE")) {
-        // For screenshots: log, info, settings or talkgroups (the P25 talkgroup list open).
+        // For screenshots: log, info, settings, talkgroups (the P25 talkgroup list open) or greetz (F12).
         const std::string which = page;
         if (which == "log") view_model.show_page(model::AppPage::Log);
         else if (which == "info") view_model.show_page(model::AppPage::Info);
         else if (which == "settings" || which == "talkgroups") view_model.open_settings(hotspot::Engine::find_modems());
+        if (which == "greetz") shortcuts.show_greetz();
         if (which == "talkgroups") {
             for (int i = 0; i < model::SettingsForm::RowCount &&
                             view_model.settings_selected_row() != model::SettingsForm::P25Talkgroup; ++i) {

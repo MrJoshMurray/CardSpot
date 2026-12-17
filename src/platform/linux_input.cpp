@@ -340,6 +340,8 @@ uint32_t map_evdev_key(uint16_t code) {
             return '8';
         case KEY_SYSRQ:
             return kKeyPrintScreen;
+        case KEY_F12:
+            return kKeyF12;
         case KEY_HELP:
             return kKeyHelp;
         default:
@@ -599,6 +601,8 @@ const char* describe_key(uint32_t key) {
             return "PrintScreen";
         case kKeyHelp:
             return "Help";
+        case kKeyF12:
+            return "F12";
         case kKeyMute:
             return "Mute";
         case kKeyVolumeDown:

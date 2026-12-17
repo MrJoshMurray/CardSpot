@@ -106,6 +106,7 @@
 #define LV_FONT_MONTSERRAT_20              1
 #define LV_FONT_MONTSERRAT_24              1
 #define LV_FONT_MONTSERRAT_28              1
+#define LV_FONT_UNSCII_8                   1   /* the F12 greetz scroller */
 #define LV_USE_FONT_PLACEHOLDER            1
 
 #define LV_USE_FREETYPE                    1
