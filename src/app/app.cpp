@@ -28,6 +28,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 
 #if USE_DESKTOP
 #include "desktop_simulator_frame.h"
@@ -472,8 +473,10 @@ int Application::run() {
             last_refresh = now;
         }
 
-        lv_timer_handler();
-        lv_delay_ms(5);
+        // Sleep until LVGL's next timer is due (at most 10 ms, so keys and the engine stay quick). lv_delay_ms
+        // would spin on the device, where no delay callback is set, keeping a core at 100%.
+        const uint32_t next_ms = lv_timer_handler();
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::clamp<uint32_t>(next_ms, 1U, 10U)));
 
         if (snapshot && now - started_at >= std::chrono::seconds(snapshot_seconds)) {
             const auto result = platform::screenshot::capture_active_screen();
