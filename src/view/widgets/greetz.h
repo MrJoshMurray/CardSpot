@@ -26,6 +26,9 @@ public:
     void show();
     void hide();
     bool visible() const;
+    // The keyboard's mute and volume keys while it shows. Mute lasts until it is shown again; the volume stays.
+    void toggle_music();
+    void change_volume(int direction);
 
 private:
     struct Star {
@@ -51,6 +54,7 @@ private:
     int scroll_{0};
     std::string message_;
     audio::Chiptune music_;
+    bool music_on_{true};
 };
 
 } // namespace view::widgets
