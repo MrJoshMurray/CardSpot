@@ -43,7 +43,7 @@ public:
         PocsagEnabled,
         PocsagFrequency,
         DapnetKey,
-        P25RxFrequency,   // 0 = the same as RX freq; otherwise P25 has its own (see Settings)
+        P25RxFrequency,   // 0 = the same as DMR freq; otherwise P25 has its own (see Settings)
         P25TxFrequency,
         P25RxOffset,
         P25TxOffset,

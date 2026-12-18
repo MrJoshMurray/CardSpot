@@ -15,8 +15,8 @@ namespace model {
 namespace {
 
 constexpr const char* kTitles[SettingsForm::RowCount] = {
-    "Callsign", "DMR ID", "ESSID", "RX freq", "TX freq", "Mode", "Colour code", "Network",
-    "Server", "Port", "Password", "Options", "Modem", "RX offset", "TX offset", "TX level",
+    "Callsign", "DMR ID", "ESSID", "DMR freq", "DMR TX freq", "Mode", "Colour code", "Network",
+    "Server", "Port", "Password", "Options", "Modem", "DMR RX offset", "DMR TX offset", "TX level",
     "DMR", "P25", "P25 NAC", "P25 talkgroup", "POCSAG", "POCSAG freq", "DAPNET key",
     "P25 RX freq", "P25 TX freq", "P25 RX offset", "P25 TX offset",
 };
@@ -122,6 +122,8 @@ std::vector<int> SettingsForm::rows() const {
     const auto& s = settings_;
     std::vector<int> list = {Callsign, DmrId, RxFrequency};
     if (s.duplex) list.push_back(TxFrequency);   // simplex: TX follows RX
+    list.push_back(RxOffset);
+    list.push_back(TxOffset);
     list.push_back(Duplex);
     list.push_back(DmrEnabled);
     if (s.dmr_enabled) {
@@ -143,7 +145,7 @@ std::vector<int> SettingsForm::rows() const {
         list.push_back(PocsagFrequency);
         list.push_back(DapnetKey);
     }
-    for (int row : {Modem, RxOffset, TxOffset, TxLevel}) list.push_back(row);
+    for (int row : {Modem, TxLevel}) list.push_back(row);
     return list;
 }
 
@@ -212,7 +214,7 @@ bool SettingsForm::adjust(int direction) {
             if (!s.duplex && hotspot::p25_own_frequency(s)) s.p25_tx_frequency_hz = s.p25_rx_frequency_hz;
             break;
         case P25RxFrequency: {
-            // Stepping from "same as RX freq" starts from RX freq.
+            // Stepping from "same as DMR freq" starts from DMR freq.
             const unsigned int from = hotspot::p25_own_frequency(s) ? s.p25_rx_frequency_hz : s.rx_frequency_hz;
             const long long hz = static_cast<long long>(from) + direction * static_cast<long long>(kFrequencyStepHz);
             if (hz < kMinHz || hz > kMaxHz) return false;
@@ -511,7 +513,7 @@ std::string SettingsForm::commit_edit() {
             break;
         }
         case P25RxFrequency: {
-            if (text.empty()) {   // blank: back to the same as RX freq
+            if (text.empty()) {   // blank: back to the same as DMR freq
                 s.p25_rx_frequency_hz = 0U;
                 s.p25_tx_frequency_hz = 0U;
                 break;
@@ -585,7 +587,7 @@ std::string SettingsForm::value(int row) const {
             return text;
         }
         case RxFrequency: return format_mhz(s.rx_frequency_hz);
-        case TxFrequency: return s.duplex ? format_mhz(s.tx_frequency_hz) : "Same as RX";
+        case TxFrequency: return s.duplex ? format_mhz(s.tx_frequency_hz) : "Same as DMR freq";
         case Duplex: return s.duplex ? "Duplex" : "Simplex";
         case ColorCode: return std::to_string(s.color_code);
         case Network: return s.network;
@@ -625,7 +627,7 @@ std::string SettingsForm::value(int row) const {
         case PocsagEnabled: return s.pocsag_enabled ? "On" : "Off";
         case PocsagFrequency: return format_mhz(s.pocsag_frequency_hz);
         case DapnetKey: return s.dapnet_auth_key.empty() ? "not set" : "******";
-        case P25RxFrequency: return hotspot::p25_own_frequency(s) ? format_mhz(s.p25_rx_frequency_hz) : "Same as RX freq";
+        case P25RxFrequency: return hotspot::p25_own_frequency(s) ? format_mhz(s.p25_rx_frequency_hz) : "Same as DMR freq";
         case P25TxFrequency: return format_mhz(s.p25_tx_frequency_hz);
         case P25RxOffset: return signed_hz(s.p25_rx_offset_hz);
         case P25TxOffset: return signed_hz(s.p25_tx_offset_hz);
@@ -636,7 +638,7 @@ std::string SettingsForm::value(int row) const {
 const char* SettingsForm::hint() const {
     if (picking_) return "F/X move  Z/C page  0-9 find  ENTER pick";
     if (selected_ == P25Talkgroup && talkgroups_.size() > 1) return "F/X row   ENTER choose   ESC done";
-    if (editing_) return selected_ == P25RxFrequency ? "Type, blank = same as RX   ENTER save" : "Type   ENTER save   ESC cancel";
+    if (editing_) return selected_ == P25RxFrequency ? "Type, blank = same as DMR   ENTER save" : "Type   ENTER save   ESC cancel";
     if (is_text_row(selected_)) {
         const bool steps = selected_ == RxFrequency || selected_ == TxFrequency || selected_ == RxOffset
                         || selected_ == TxOffset || selected_ == PocsagFrequency || selected_ == P25RxFrequency
