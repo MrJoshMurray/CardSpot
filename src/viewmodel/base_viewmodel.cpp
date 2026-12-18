@@ -312,8 +312,9 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         default: net_dot_subject_.set(kGrey); break;
     }
     char slot_text[48];
-    std::snprintf(slot_text, sizeof(slot_text), "%s%s%s %s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
-                  s.pocsag_enabled ? "POC " : "", s.duplex ? "Duplex" : "Simplex");
+    // S or D for simplex or duplex, so all three modes fit.
+    std::snprintf(slot_text, sizeof(slot_text), "%s%s%s%s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
+                  s.pocsag_enabled ? "POCSAG " : "", s.duplex ? "D" : "S");
     slot_chip_subject_.set(slot_text);
 
     // The call panel: a call in progress, or what the hotspot is doing.
@@ -340,7 +341,7 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         link = 2;
     } else {
         call_time_subject_.set("");
-        std::string where = model::format_mhz(s.rx_frequency_hz);
+        std::string where = model::format_mhz(hotspot::active_radio(s).rx_hz);
         if (s.dmr_enabled) where += "   " + s.network;
         if (s.p25_enabled) where += "   P25 " + (status.p25_link.empty() || status.p25_link == "Not linked" ? std::string("unlinked") : status.p25_link);
         if (!running && status.engine != hotspot::EngineState::NeedsSetup) {

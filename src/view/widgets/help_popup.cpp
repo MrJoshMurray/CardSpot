@@ -28,7 +28,7 @@ constexpr std::array<HelpRow, 7> kMainRows = {{
     {"F / X", "Scroll the log"},
     {"U / I", "Dark / light theme"},
     {"HOLD ESC", "Exit (stops the hotspot)"},
-    {"H", "This help"},
+    {"M", "Swap DMR / P25 and restart"},
 }};
 
 constexpr std::array<HelpRow, 5> kSettingsRows = {{

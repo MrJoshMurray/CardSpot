@@ -30,6 +30,7 @@ The **Modem** and **Network** lights go green when the hat has answered and the 
 | `8` | Settings |
 | `F` / `X` | Scroll the log |
 | `U` / `I` | Dark / light theme |
+| `M` | Swap between DMR and P25, each on its own frequency, and restart the hotspot if it is running |
 | `H` | Key guide |
 | Hold `ESC` | Exit (stops the hotspot) |
 
@@ -42,16 +43,19 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | --- | --- |
 | Callsign, DMR ID | Your callsign and 7-digit ID. |
 | ESSID | None, or 01 to 99: the hotspot logs in as your ID plus these two digits. |
-| RX / TX freq | In MHz. Simplex uses one frequency; Duplex needs a split and a duplex hat. |
+| DMR freq, DMR TX freq | In MHz. Simplex uses one frequency; Duplex adds DMR TX freq and needs a split and a duplex hat. POCSAG-only also runs here. |
+| DMR RX / TX offset | Hat calibration for the DMR frequency, as on Pi-Star. |
 | Mode | Simplex (slot 2 only) or Duplex (both slots). |
 | Colour code | 0 to 15; your radio's channel must match. |
 | Network | BrandMeister (2341, UK), TGIF, or Custom. Picking one fills in Server and Port; type any other master in Server. |
 | Password | The master's hotspot password. Shown as stars. |
 | Options | Sent to the master after login. Some masters (FreeDMR, for one) read static talkgroups from it. |
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
-| RX / TX offset, TX level | Hat calibration, as on Pi-Star. |
+| TX level | Hat transmit level, as on Pi-Star. |
 | DMR, P25 | Each mode on or off. A mode's own rows are hidden while it is off. |
 | P25 NAC | 3 hex digits (293 by default); your radio's must match. |
+| P25 RX freq | Same as DMR freq by default. Set it to give P25 its own frequency, on another band if you like (VHF, say); blank goes back to the same. The hat has one frequency at a time, so DMR and P25 on different frequencies can't both be on: `M` swaps between them. |
+| P25 TX freq, P25 RX / TX offset | Shown once P25 has its own frequency: its TX frequency (duplex only) and the hat calibration for it, which often differs between bands. |
 | P25 talkgroup | A reflector to stay linked to. None: transmit on a talkgroup from your radio and the gateway links to it. `ENTER` lists the downloaded reflectors: `F` / `X` move, `Z` / `C` page, digits jump to a number, `ENTER` picks. |
 | POCSAG | On or off. |
 | POCSAG freq | The paging frequency, 439.9875 MHz by default (DAPNET's in Europe). |

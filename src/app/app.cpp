@@ -113,9 +113,11 @@ bool printable(uint32_t key) {
 
 class ShortcutController {
 public:
-    ShortcutController(viewmodel::BaseViewModel& view_model, AssetManager& assets, std::function<void()> on_settings_saved)
+    ShortcutController(viewmodel::BaseViewModel& view_model, AssetManager& assets, std::function<void()> on_settings_saved,
+                       std::function<void()> on_swap_mode)
         : view_model_(view_model),
           on_settings_saved_(std::move(on_settings_saved)),
+          on_swap_mode_(std::move(on_swap_mode)),
           toast_(std::make_unique<view::widgets::Toast>(lv_layer_top(), view_model, assets)),
           help_popup_(std::make_unique<view::widgets::HelpPopup>(lv_layer_top(), view_model, assets)),
           greetz_(std::make_unique<view::widgets::Greetz>(lv_layer_top())) {
@@ -251,6 +253,10 @@ private:
             view_model_.set_dark_mode(false);
             return true;
         }
+        if (key == 'm' || key == 'M') {
+            on_swap_mode_();
+            return true;
+        }
         if (view_model_.current_page() == model::AppPage::Log) {
             const bool up = key == LV_KEY_UP || key == 'f' || key == 'F';
             const bool down = key == LV_KEY_DOWN || key == 'x' || key == 'X';
@@ -286,6 +292,7 @@ private:
 
     viewmodel::BaseViewModel& view_model_;
     std::function<void()> on_settings_saved_;
+    std::function<void()> on_swap_mode_;   // M: DMR <-> P25
     std::unique_ptr<view::widgets::Toast> toast_;
     std::unique_ptr<view::widgets::HelpPopup> help_popup_;
     std::unique_ptr<view::widgets::Greetz> greetz_;
@@ -425,6 +432,23 @@ int Application::run() {
             LOG_WARN("failed to save settings: {}", error);
         }
         start_hotspot();
+    }, [&] {
+        // M: swap DMR and P25, each on its own frequency, and restart the hotspot if it is running.
+        auto settings = view_model.settings();
+        const std::string mode = hotspot::swap_voice_mode(settings);
+        view_model.set_settings(settings);
+        std::string error;
+        if (!hotspot::save_settings(settings_path, settings, error)) {
+            LOG_WARN("failed to save settings: {}", error);
+        }
+        if (engine.started()) start_hotspot();
+        const std::string problem = hotspot::validate(settings);
+        if (!problem.empty()) {
+            shortcuts.show(mode + ": " + problem, view::widgets::ToastTone::Warning, 3000);
+        } else {
+            shortcuts.show(mode + " on " + model::format_mhz(hotspot::active_radio(settings).rx_hz),
+                                view::widgets::ToastTone::Success, 2200);
+        }
     });
 
     DarkModePersistence dark_mode_persistence{app_config_path, view_model.is_dark_mode(), config};

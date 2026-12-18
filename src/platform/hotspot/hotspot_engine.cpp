@@ -48,6 +48,18 @@ bool contains(const std::string& text, const char* part) {
     return text.find(part) != std::string::npos;
 }
 
+// What the DAPNET gateway runs with; "" when POCSAG is off. The same key means the gateway can stay logged in.
+std::string dapnet_key(const hotspot::Settings& s, const std::string& ini) {
+    if (!s.pocsag_enabled) return {};
+    return s.callsign + "|" + s.dapnet_auth_key + "|" + s.dapnet_server + "|" + std::to_string(s.dapnet_port) + "|" + ini;
+}
+
+// A message from the DAPNET gateway (or about it).
+bool from_dapnet(const std::string& topic, const std::string& text) {
+    if (topic.rfind("gw:DAPNET:", 0) == 0) return true;
+    return topic == "app" && (text == "gw-up:DAPNET" || text == "gw-down:DAPNET" || text.rfind("problem:DAPNET", 0) == 0);
+}
+
 } // namespace
 
 // Called by MMDVMHost (MMDVM-Host.cpp, createDMRNetwork) on the host thread: a direct Homebrew login to the master.
@@ -78,10 +90,16 @@ void CardSpotGatewayEvent(const char* gateway, const char* topic, const char* te
 
 namespace hotspot {
 
-Engine::Engine() = default;
+Engine::Engine() : control_(&Engine::control_loop, this) {}
 
 Engine::~Engine() {
+    {
+        std::lock_guard<std::mutex> lock(control_mutex_);
+        quit_ = true;
+    }
     stop();
+    control_cv_.notify_one();
+    if (control_.joinable()) control_.join();
 }
 
 void Engine::event_sink(const char* topic, const char* text, void* context) {
@@ -92,6 +110,7 @@ void Engine::event_sink(const char* topic, const char* text, void* context) {
 }
 
 void Engine::post(const char* topic, const std::string& text) {
+    if (!accept_ && !(keep_dapnet_ && from_dapnet(topic, text))) return;   // from a run that is being replaced
     std::lock_guard<std::mutex> lock(mutex_);
     if (pending_.size() < 2000) {
         pending_.push_back({topic, text});
@@ -99,99 +118,54 @@ void Engine::post(const char* topic, const std::string& text) {
 }
 
 void Engine::start(const Settings& settings, const Paths& paths) {
-    stop();
+    const std::string why = validate(settings);
+    const std::string key = why.empty() ? dapnet_key(settings, paths.dapnet_ini) : std::string();
+    const bool keep_dapnet = !demo_ && !key.empty() && key == ui_dapnet_key_;
+    ui_dapnet_key_ = demo_ ? std::string() : key;
 
     status_.problem.clear();
     status_.active = {};
     status_.p25_running = false;
     status_.p25_link.clear();
     status_.p25_reflectors = -1;
-    status_.dapnet_running = false;
-    status_.dapnet_link.clear();
+    if (!keep_dapnet) {
+        status_.dapnet_running = false;
+        status_.dapnet_link.clear();
+    }
     status_.modem = ModemState::Unknown;
     status_.net = NetState::Off;
     status_.mode = "idle";
 
-    const std::string why = validate(settings);
     if (!why.empty()) {
+        started_ = false;
         status_.engine = EngineState::NeedsSetup;
         status_.problem = why;
         ++status_.revision;
-        if (settings.p25_enabled && !demo_) {
-            refresh_stop_ = false;
-            refresh_thread_ = std::thread([this, hosts = paths.p25.hosts_json, callsign = settings.callsign] {
-                refresh_dvref_p25_hosts(hosts, callsign, refresh_stop_, [](const std::string&) {});
-            });
+        if (!demo_) {
+            // Stop what is running; with P25 on, fetch the reflector list meanwhile so it is ready.
+            request({settings.p25_enabled ? Command::Refresh : Command::Stop, settings, paths});
         }
         return;
     }
 
     started_ = true;
-    stop_ = false;
+    status_.engine = EngineState::Starting;
+    ++status_.revision;
 
     if (demo_) {
         demo_start_ = std::chrono::steady_clock::now();
         demo_step_ = 0;
-        status_.engine = EngineState::Starting;
-        ++status_.revision;
         return;
     }
-
-    {
-        std::lock_guard<std::mutex> lock(g_network_mutex);
-        g_network_settings = settings;
-    }
-    MMDVMHostSetEventSink(&Engine::event_sink, this);
-    status_.engine = EngineState::Starting;
-    ++status_.revision;
-    g_gateway_engine = this;
-    if (settings.p25_enabled) {
-        Gateway p25{"P25", &p25gw_main, &P25GatewayResetStop, paths.gateway_ini,
-                    [settings, paths](std::string& error) {
-                        return write_p25_gateway_ini(paths.gateway_ini, settings, paths.p25, error);
-                    }};
-        // Bring the reflector list up to date from DVRef first (when it is due), so the gateway starts with it.
-        gateway_threads_.emplace_back([this, p25, settings, paths] {
-            refresh_dvref_p25_hosts(paths.p25.hosts_json, settings.callsign, stop_,
-                                    [](const std::string& line) { CardSpotGatewayEvent("DVRef", "log", line.c_str()); });
-            run_gateway(p25);
-        });
-    }
-    if (settings.pocsag_enabled) {
-        gateway_threads_.emplace_back(&Engine::run_gateway, this,
-            Gateway{"DAPNET", &dapgw_main, &DAPNETGatewayResetStop, paths.dapnet_ini,
-                    [settings, paths](std::string& error) {
-                        return write_dapnet_gateway_ini(paths.dapnet_ini, settings, error);
-                    }});
-    }
-    thread_ = std::thread(&Engine::run_thread, this, settings, paths);
-}
-
-void Engine::stop_refresh() {
-    refresh_stop_ = true;
-    if (refresh_thread_.joinable()) refresh_thread_.join();
+    request({Command::Run, settings, paths, keep_dapnet});
 }
 
 void Engine::stop() {
-    stop_refresh();
-    if (!started_) {
-        return;
-    }
-    stop_ = true;
-    MMDVMHostRequestStop();
-    P25GatewayRequestStop();
-    DAPNETGatewayRequestStop();
-    if (thread_.joinable()) {
-        thread_.join();
-    }
-    for (auto& thread : gateway_threads_) {
-        if (thread.joinable()) thread.join();
-    }
-    gateway_threads_.clear();
-    MMDVMHostSetEventSink(nullptr, nullptr);
-    g_gateway_engine = nullptr;
-    poll();
+    const bool was_started = started_;
     started_ = false;
+    ui_dapnet_key_.clear();
+    if (!demo_) request({Command::Stop, {}, {}});
+    if (!was_started) return;
     status_.engine = EngineState::Stopped;
     status_.modem = ModemState::Unknown;
     status_.net = NetState::Off;
@@ -202,31 +176,155 @@ void Engine::stop() {
     ++status_.revision;
 }
 
-bool Engine::wait_or_stop(int milliseconds) {
-    for (int waited = 0; waited < milliseconds && !stop_; waited += 100) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+void Engine::request(Command command) {
+    {
+        std::lock_guard<std::mutex> lock(control_mutex_);
+        command.generation = ++generation_;
+        accept_ = false;
+        keep_dapnet_ = command.keep_dapnet;
+        signal_stop(command.keep_dapnet);   // the old run starts closing now, not when the control thread gets to it
+        commands_.clear();
+        commands_.push_back(std::move(command));
     }
-    return stop_;
+    {
+        // What the old run reported and the UI has not shown yet belongs to it: drop it.
+        std::lock_guard<std::mutex> lock(mutex_);
+        const bool keep = keep_dapnet_;
+        pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
+                                      [keep](const Message& m) { return !(keep && from_dapnet(m.topic, m.text)); }),
+                       pending_.end());
+    }
+    control_cv_.notify_one();
 }
 
-void Engine::run_gateway(Gateway gateway) {
+void Engine::signal_stop(bool keep_dapnet) {
+    stop_ = true;
+    refresh_stop_ = true;
+    MMDVMHostRequestStop();
+    P25GatewayRequestStop();
+    if (!keep_dapnet) {
+        dapnet_stop_ = true;
+        DAPNETGatewayRequestStop();
+    }
+}
+
+void Engine::stop_dapnet() {
+    dapnet_stop_ = true;
+    DAPNETGatewayRequestStop();
+    if (dapnet_thread_.joinable()) dapnet_thread_.join();
+    dapnet_key_.clear();
+}
+
+void Engine::join_all() {
+    if (refresh_thread_.joinable()) refresh_thread_.join();
+    if (thread_.joinable()) thread_.join();
+    for (auto& thread : gateway_threads_) {
+        if (thread.joinable()) thread.join();
+    }
+    gateway_threads_.clear();
+    MMDVMHostSetEventSink(nullptr, nullptr);
+}
+
+void Engine::control_loop() {
+    for (;;) {
+        Command command;
+        {
+            std::unique_lock<std::mutex> lock(control_mutex_);
+            control_cv_.wait(lock, [this] { return !commands_.empty() || quit_; });
+            if (commands_.empty()) return;   // quitting, with nothing left to stop
+            command = std::move(commands_.front());
+            commands_.clear();
+        }
+
+        // The slow part: wait for the old run to close, however long it takes. DAPNET stays up only when it is
+        // running with exactly the settings wanted and nothing has asked it to stop since.
+        const bool keep_dapnet = command.kind == Command::Run && command.keep_dapnet && !quit_ && !dapnet_stop_ &&
+                                 dapnet_thread_.joinable() &&
+                                 dapnet_key_ == dapnet_key(command.settings, command.paths.dapnet_ini);
+        signal_stop(keep_dapnet);
+        join_all();
+        if (!keep_dapnet) stop_dapnet();
+
+        std::lock_guard<std::mutex> lock(control_mutex_);
+        // A newer command came while waiting: it replaces this one.
+        if (command.generation != generation_ || !commands_.empty()) continue;
+        if (command.kind == Command::Stop || quit_) g_gateway_engine = nullptr;
+        else launch(command);
+    }
+}
+
+// On the control thread, with control_mutex_ held, after join_all().
+void Engine::launch(const Command& command) {
+    const Settings& settings = command.settings;
+    const Paths& paths = command.paths;
+    accept_ = true;
+
+    if (command.kind == Command::Refresh) {
+        refresh_stop_ = false;
+        refresh_thread_ = std::thread([this, hosts = paths.p25.hosts_json, callsign = settings.callsign] {
+            refresh_dvref_p25_hosts(hosts, callsign, refresh_stop_, [](const std::string&) {});
+        });
+        return;
+    }
+
+    stop_ = false;
+    {
+        std::lock_guard<std::mutex> lock(g_network_mutex);
+        g_network_settings = settings;
+    }
+    MMDVMHostSetEventSink(&Engine::event_sink, this);
+    g_gateway_engine = this;
+    if (settings.p25_enabled) {
+        Gateway p25{"P25", &p25gw_main, &P25GatewayResetStop, paths.gateway_ini,
+                    [settings, paths](std::string& error) {
+                        return write_p25_gateway_ini(paths.gateway_ini, settings, paths.p25, error);
+                    }};
+        // Bring the reflector list up to date from DVRef first (when it is due), so the gateway starts with it.
+        gateway_threads_.emplace_back([this, p25, settings, paths] {
+            refresh_dvref_p25_hosts(paths.p25.hosts_json, settings.callsign, stop_,
+                                    [](const std::string& line) { CardSpotGatewayEvent("DVRef", "log", line.c_str()); });
+            run_gateway(p25, stop_);
+        });
+    }
+    if (settings.pocsag_enabled && !dapnet_thread_.joinable()) {
+        dapnet_stop_ = false;
+        dapnet_key_ = dapnet_key(settings, paths.dapnet_ini);
+        dapnet_thread_ = std::thread([this, settings, paths] {
+            run_gateway(Gateway{"DAPNET", &dapgw_main, &DAPNETGatewayResetStop, paths.dapnet_ini,
+                                [settings, paths](std::string& error) {
+                                    return write_dapnet_gateway_ini(paths.dapnet_ini, settings, error);
+                                }},
+                        dapnet_stop_);
+        });
+    }
+    thread_ = std::thread(&Engine::run_thread, this, settings, paths);
+}
+
+bool Engine::wait_or_stop(int milliseconds, const std::atomic<bool>& stop) {
+    for (int waited = 0; waited < milliseconds && !stop; waited += 100) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return stop;
+}
+
+void Engine::run_gateway(Gateway gateway, std::atomic<bool>& stop) {
     const std::string name = gateway.name;
-    while (!stop_) {
+    while (!stop) {
         std::string error;
         if (!gateway.write_ini(error)) {
             post("app", "problem:" + name + " gateway: " + error);
-            if (wait_or_stop(5000)) break;
+            if (wait_or_stop(5000, stop)) break;
             continue;
         }
         gateway.reset_stop();
-        if (stop_) break;
+        if (stop) break;
         post("app", "gw-up:" + name);
         std::string program = name + "Gateway";
         std::string ini = gateway.ini;
         char* argv[] = {program.data(), ini.data(), nullptr};
         gateway.main(2, argv);
         post("app", "gw-down:" + name);
-        if (wait_or_stop(5000)) break;
+        if (wait_or_stop(5000, stop)) break;
     }
 }
 
@@ -237,14 +335,14 @@ void Engine::run_thread(Settings settings, Paths paths) {
         const std::string port = choose_modem(settings.modem_port);
         if (port.empty()) {
             post("app", "nomodem");
-            if (wait_or_stop(3000)) break;
+            if (wait_or_stop(3000, stop_)) break;
             continue;
         }
 
         std::string error;
         if (!write_ini(ini_path, settings, port, id_file, error)) {
             post("app", "problem:" + error);
-            if (wait_or_stop(5000)) break;
+            if (wait_or_stop(5000, stop_)) break;
             continue;
         }
 
@@ -259,7 +357,7 @@ void Engine::run_thread(Settings settings, Paths paths) {
 
         if (stop_) break;
         post("app", "ended");
-        if (wait_or_stop(5000)) break;
+        if (wait_or_stop(5000, stop_)) break;
     }
 }
 
