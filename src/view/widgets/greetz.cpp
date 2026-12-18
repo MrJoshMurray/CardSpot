@@ -8,7 +8,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <string>
 
 namespace view::widgets {
 namespace {
@@ -20,7 +23,28 @@ constexpr int kCell = 8 * kScale;
 constexpr int kSpeed = 3;              // scroll pixels per frame
 constexpr uint32_t kFrameMs = 30;
 
-const char kMessage[] = "GREETZ TO THE HAMSEXY CREW FROM MRJOSHUA XXX B=====================D            ";
+const char kMessage[] = "GREETZ TO THE HAMSEXY CREW FROM MRJOSHUA XXX B=====================D";
+
+// The scroller text: ~/.config/cardspot/greetz.txt if it has any, else the built-in message. Lines are joined
+// with spaces and anything the 8x8 font can't draw becomes a space.
+std::string load_message() {
+    std::string text;
+    if (const char* home = std::getenv("HOME")) {
+        std::ifstream file(std::string(home) + "/.config/cardspot/greetz.txt");
+        std::string line;
+        while (std::getline(file, line) && text.size() < 4000) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty()) continue;
+            if (!text.empty()) text += ' ';
+            text += line;
+        }
+    }
+    for (char& c : text) {
+        if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7E) c = ' ';
+    }
+    if (text.find_first_not_of(' ') == std::string::npos) text = kMessage;
+    return text + std::string(12, ' ');
+}
 const char kTitle[] = "*** CARDSPOT ***";
 
 uint32_t rgb(int r, int g, int b) {
@@ -78,6 +102,7 @@ void Greetz::build() {
 
 void Greetz::show() {
     if (!core_obj_) build();
+    message_ = load_message();
     frame_ = 0;
     scroll_ = -kWidth;   // the message enters from the right
     lv_obj_move_foreground(core_obj_);
@@ -143,14 +168,14 @@ void Greetz::draw_char(uint32_t letter, int x, int scale, int base_y, uint32_t f
 }
 
 void Greetz::draw_scroller() {
-    const int length = static_cast<int>(std::strlen(kMessage));
+    const int length = static_cast<int>(message_.size());
     const int first = scroll_ >= 0 ? scroll_ / kCell : -((-scroll_ + kCell - 1) / kCell);
     const int base_y = 70;
     for (int pass = 0; pass < 2; ++pass) {
         for (int i = first; i * kCell - scroll_ < kWidth; ++i) {
             const int x = i * kCell - scroll_;
             if (i < 0) continue;
-            const char letter = kMessage[i % length];
+            const char letter = message_[static_cast<size_t>(i % length)];
             if (letter == ' ') continue;
             draw_char(static_cast<unsigned char>(letter), x, kScale, base_y, frame_, pass == 0);
         }

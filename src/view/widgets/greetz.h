@@ -10,6 +10,7 @@
 #include "base_widget.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace view::widgets {
@@ -48,6 +49,7 @@ private:
     uint32_t frame_{0};
     uint32_t seed_{12345};
     int scroll_{0};
+    std::string message_;
     audio::Chiptune music_;
 };
 
