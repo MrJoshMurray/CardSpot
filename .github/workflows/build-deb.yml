@@ -19,6 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install the GCC 14 aarch64 cross compiler, CMake and Ninja
         run: |
           sudo apt-get update
@@ -27,8 +31,7 @@ jobs:
           ln -s "$(command -v aarch64-linux-gnu-gcc-14)" "$RUNNER_TEMP/bin/aarch64-linux-gnu-gcc"
           ln -s "$(command -v aarch64-linux-gnu-g++-14)" "$RUNNER_TEMP/bin/aarch64-linux-gnu-g++"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          pip install --user cmake ninja
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          pip install cmake ninja
 
       - name: Cache the Cardputer sysroot
         uses: actions/cache@v4
