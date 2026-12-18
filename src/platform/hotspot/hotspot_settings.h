@@ -34,6 +34,13 @@ struct Settings {
     bool p25_enabled{false};
     int p25_nac{0x293};          // 12 bits, shown in hex
     uint32_t p25_talkgroup{0};   // the gateway's static talkgroup; 0 = none (link from the radio instead)
+    // P25's own frequencies and offsets, for P25 on another band from DMR (VHF, say). 0 = use the RX/TX
+    // frequencies and offsets above. The hat has one frequency at a time, so P25 can only have its own when
+    // DMR is off: the M key swaps between them.
+    uint32_t p25_rx_frequency_hz{0};
+    uint32_t p25_tx_frequency_hz{0};
+    int p25_rx_offset_hz{0};
+    int p25_tx_offset_hz{0};
     bool pocsag_enabled{false};
     uint32_t pocsag_frequency_hz{439987500};   // the usual DAPNET frequency in Europe
     std::string dapnet_auth_key;               // from your DAPNET transmitter entry
@@ -54,6 +61,24 @@ bool save_settings(const std::string& path, const Settings& settings, std::strin
 
 // Empty when the hotspot can start; otherwise a short reason to show the user.
 std::string validate(const Settings& settings);
+
+// The frequencies and offsets the modem is set to.
+struct Radio {
+    uint32_t rx_hz{0};
+    uint32_t tx_hz{0};
+    int rx_offset_hz{0};
+    int tx_offset_hz{0};
+};
+
+// True when P25 has frequencies of its own rather than sharing DMR's.
+bool p25_own_frequency(const Settings& settings);
+
+// What the modem runs on: P25's own frequencies when P25 has them and DMR is off, otherwise the main ones.
+Radio active_radio(const Settings& settings);
+
+// The M key: swaps between DMR and P25 (POCSAG is left as it is). From DMR alone it goes to P25 alone, and
+// from anything else to DMR alone. Returns the mode now on ("DMR" or "P25").
+std::string swap_voice_mode(Settings& settings);
 
 // The ID the hotspot logs in with: the DMR ID, plus the ESSID as two more digits when one is set.
 uint32_t login_id(const Settings& settings);

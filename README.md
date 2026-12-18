@@ -30,6 +30,7 @@ The **Modem** and **Network** lights go green when the hat has answered and the 
 | `8` | Settings |
 | `F` / `X` | Scroll the log |
 | `U` / `I` | Dark / light theme |
+| `M` | Swap between DMR and P25, each on its own frequency, and restart the hotspot if it is running |
 | `H` | Key guide |
 | Hold `ESC` | Exit (stops the hotspot) |
 
@@ -52,6 +53,8 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | RX / TX offset, TX level | Hat calibration, as on Pi-Star. |
 | DMR, P25 | Each mode on or off. A mode's own rows are hidden while it is off. |
 | P25 NAC | 3 hex digits (293 by default); your radio's must match. |
+| P25 RX freq | Same as RX freq by default. Set it to give P25 its own frequency, on another band if you like (VHF, say); blank goes back to the same. The hat has one frequency at a time, so DMR and P25 on different frequencies can't both be on: `M` swaps between them. |
+| P25 TX freq, P25 RX / TX offset | Shown once P25 has its own frequency: its TX frequency (duplex only) and the hat calibration for it, which often differs between bands. |
 | P25 talkgroup | A reflector to stay linked to. None: transmit on a talkgroup from your radio and the gateway links to it. `ENTER` lists the downloaded reflectors: `F` / `X` move, `Z` / `C` page, digits jump to a number, `ENTER` picks. |
 | POCSAG | On or off. |
 | POCSAG freq | The paging frequency, 439.9875 MHz by default (DAPNET's in Europe). |

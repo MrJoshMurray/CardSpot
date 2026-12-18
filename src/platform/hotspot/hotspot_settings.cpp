@@ -110,6 +110,10 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
         else if (key == "p25_enabled") s.p25_enabled = value == "1";
         else if (key == "p25_nac") s.p25_nac = static_cast<int>(std::strtol(value.c_str(), nullptr, 16)) & 0xFFF;
         else if (key == "p25_talkgroup") s.p25_talkgroup = static_cast<uint32_t>(to_number(value, s.p25_talkgroup));
+        else if (key == "p25_rx_frequency_hz") s.p25_rx_frequency_hz = static_cast<uint32_t>(to_number(value, s.p25_rx_frequency_hz));
+        else if (key == "p25_tx_frequency_hz") s.p25_tx_frequency_hz = static_cast<uint32_t>(to_number(value, s.p25_tx_frequency_hz));
+        else if (key == "p25_rx_offset_hz") s.p25_rx_offset_hz = static_cast<int>(to_number(value, s.p25_rx_offset_hz));
+        else if (key == "p25_tx_offset_hz") s.p25_tx_offset_hz = static_cast<int>(to_number(value, s.p25_tx_offset_hz));
         else if (key == "pocsag_enabled") s.pocsag_enabled = value == "1";
         else if (key == "pocsag_frequency_hz") s.pocsag_frequency_hz = static_cast<uint32_t>(to_number(value, s.pocsag_frequency_hz));
         else if (key == "dapnet_auth_key") s.dapnet_auth_key = value;
@@ -142,6 +146,10 @@ bool save_settings(const std::string& path, const Settings& s, std::string& erro
         << "p25_enabled=" << (s.p25_enabled ? 1 : 0) << '\n'
         << "p25_nac=" << hex3(s.p25_nac) << '\n'
         << "p25_talkgroup=" << s.p25_talkgroup << '\n'
+        << "p25_rx_frequency_hz=" << s.p25_rx_frequency_hz << '\n'
+        << "p25_tx_frequency_hz=" << s.p25_tx_frequency_hz << '\n'
+        << "p25_rx_offset_hz=" << s.p25_rx_offset_hz << '\n'
+        << "p25_tx_offset_hz=" << s.p25_tx_offset_hz << '\n'
         << "pocsag_enabled=" << (s.pocsag_enabled ? 1 : 0) << '\n'
         << "pocsag_frequency_hz=" << s.pocsag_frequency_hz << '\n'
         << "dapnet_auth_key=" << s.dapnet_auth_key << '\n'
@@ -161,7 +169,39 @@ std::string validate(const Settings& s) {
     if (s.pocsag_enabled && s.pocsag_frequency_hz < 100000000) return "Set the POCSAG frequency";
     if (s.rx_frequency_hz < 100000000 || s.tx_frequency_hz < 100000000) return "Set the frequencies";
     if (s.duplex && s.rx_frequency_hz == s.tx_frequency_hz) return "Duplex needs split RX/TX";
+    if (s.p25_enabled && p25_own_frequency(s)) {
+        const uint32_t p25_tx = s.duplex ? s.p25_tx_frequency_hz : s.p25_rx_frequency_hz;   // simplex: TX = RX
+        if (s.p25_rx_frequency_hz < 100000000 || p25_tx < 100000000) return "Set the P25 frequencies";
+        if (s.duplex && s.p25_rx_frequency_hz == p25_tx) return "Duplex needs split P25 RX/TX";
+        // One hat, one frequency: DMR and P25 can only run together when they share it.
+        if (s.dmr_enabled && (s.p25_rx_frequency_hz != s.rx_frequency_hz || p25_tx != s.tx_frequency_hz)) {
+            return "DMR and P25 freqs differ: M swaps";
+        }
+    }
     return {};
+}
+
+bool p25_own_frequency(const Settings& s) {
+    return s.p25_rx_frequency_hz != 0;
+}
+
+Radio active_radio(const Settings& s) {
+    if (s.p25_enabled && !s.dmr_enabled && p25_own_frequency(s)) {
+        return {s.p25_rx_frequency_hz, s.duplex ? s.p25_tx_frequency_hz : s.p25_rx_frequency_hz, s.p25_rx_offset_hz,
+                s.p25_tx_offset_hz};
+    }
+    return {s.rx_frequency_hz, s.tx_frequency_hz, s.rx_offset_hz, s.tx_offset_hz};
+}
+
+std::string swap_voice_mode(Settings& s) {
+    if (s.dmr_enabled && !s.p25_enabled) {
+        s.dmr_enabled = false;
+        s.p25_enabled = true;
+        return "P25";
+    }
+    s.dmr_enabled = true;
+    s.p25_enabled = false;
+    return "DMR";
 }
 
 uint32_t login_id(const Settings& s) {
@@ -171,6 +211,7 @@ uint32_t login_id(const Settings& s) {
 
 bool write_ini(const std::string& path, const Settings& s, const std::string& modem_port,
                const std::string& id_file, std::string& error) {
+    const Radio radio = active_radio(s);
     std::ostringstream ini;
     ini << "# Written by CardSpot each time the hotspot starts. Edit the settings in the app instead.\n"
         << "[General]\n"
@@ -195,11 +236,11 @@ bool write_ini(const std::string& path, const Settings& s, const std::string& mo
         << "Protocol=uart\n"
         << "UARTPort=" << modem_port << '\n'
         << "UARTSpeed=115200\n"
-        << "RXFrequency=" << s.rx_frequency_hz << '\n'
-        << "TXFrequency=" << s.tx_frequency_hz << '\n'
+        << "RXFrequency=" << radio.rx_hz << '\n'
+        << "TXFrequency=" << radio.tx_hz << '\n'
         << "TXInvert=1\nRXInvert=0\nPTTInvert=0\nTXDelay=100\n"
-        << "RXOffset=" << s.rx_offset_hz << '\n'
-        << "TXOffset=" << s.tx_offset_hz << '\n'
+        << "RXOffset=" << radio.rx_offset_hz << '\n'
+        << "TXOffset=" << radio.tx_offset_hz << '\n'
         << "DMRDelay=0\nRXLevel=50\n"
         << "TXLevel=" << s.tx_level << '\n'
         << "RXDCOffset=0\nTXDCOffset=0\nRFLevel=100\n"
@@ -245,14 +286,15 @@ bool write_ini(const std::string& path, const Settings& s, const std::string& mo
 }
 
 bool write_p25_gateway_ini(const std::string& path, const Settings& s, const P25Files& f, std::string& error) {
+    const Radio radio = active_radio(s);
     std::ostringstream ini;
     ini << "# Written by CardSpot each time P25 starts. Edit the settings in the app instead.\n"
         << "[General]\n"
         << "Callsign=" << s.callsign << '\n'
         << "RptAddress=127.0.0.1\nRptPort=32010\nLocalPort=42020\nDebug=0\nDaemon=0\n\n"
         << "[Info]\n"
-        << "RXFrequency=" << s.rx_frequency_hz << '\n'
-        << "TXFrequency=" << s.tx_frequency_hz << '\n'
+        << "RXFrequency=" << radio.rx_hz << '\n'
+        << "TXFrequency=" << radio.tx_hz << '\n'
         << "Latitude=0.0\nLongitude=0.0\nHeight=0\n\n"
         << "[APRS]\nEnable=0\n\n"
         << "[Id Lookup]\n"

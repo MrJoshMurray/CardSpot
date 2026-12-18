@@ -18,6 +18,7 @@ constexpr const char* kTitles[SettingsForm::RowCount] = {
     "Callsign", "DMR ID", "ESSID", "RX freq", "TX freq", "Mode", "Colour code", "Network",
     "Server", "Port", "Password", "Options", "Modem", "RX offset", "TX offset", "TX level",
     "DMR", "P25", "P25 NAC", "P25 talkgroup", "POCSAG", "POCSAG freq", "DAPNET key",
+    "P25 RX freq", "P25 TX freq", "P25 RX offset", "P25 TX offset",
 };
 
 constexpr unsigned int kMinHz = 100000000U;    // 100 MHz
@@ -25,6 +26,13 @@ constexpr unsigned int kMaxHz = 1000000000U;   // 1 GHz
 constexpr unsigned int kFrequencyStepHz = 12500U;
 constexpr int kOffsetStepHz = 50;
 constexpr int kMaxOffsetHz = 9999;
+
+// "430.0125", as typed on the Settings page.
+std::string mhz_text(unsigned int hz) {
+    char text[24];
+    std::snprintf(text, sizeof(text), "%u.%04u", hz / 1000000U, (hz % 1000000U) / 100U);
+    return text;
+}
 
 std::string signed_hz(int hz) {
     char text[16];
@@ -123,6 +131,12 @@ std::vector<int> SettingsForm::rows() const {
     if (s.p25_enabled) {
         list.push_back(P25Nac);
         list.push_back(P25Talkgroup);
+        list.push_back(P25RxFrequency);
+        if (hotspot::p25_own_frequency(s)) {
+            if (s.duplex) list.push_back(P25TxFrequency);   // simplex: TX follows RX
+            list.push_back(P25RxOffset);
+            list.push_back(P25TxOffset);
+        }
     }
     list.push_back(PocsagEnabled);
     if (s.pocsag_enabled) {
@@ -162,6 +176,10 @@ bool SettingsForm::is_text_row(int row) const {
         case P25Talkgroup:
         case PocsagFrequency:
         case DapnetKey:
+        case P25RxFrequency:
+        case P25TxFrequency:
+        case P25RxOffset:
+        case P25TxOffset:
             return true;
         default:
             return false;
@@ -191,6 +209,28 @@ bool SettingsForm::adjust(int direction) {
         case Duplex:
             s.duplex = !s.duplex;
             if (!s.duplex) s.tx_frequency_hz = s.rx_frequency_hz;
+            if (!s.duplex && hotspot::p25_own_frequency(s)) s.p25_tx_frequency_hz = s.p25_rx_frequency_hz;
+            break;
+        case P25RxFrequency: {
+            // Stepping from "same as RX freq" starts from RX freq.
+            const unsigned int from = hotspot::p25_own_frequency(s) ? s.p25_rx_frequency_hz : s.rx_frequency_hz;
+            const long long hz = static_cast<long long>(from) + direction * static_cast<long long>(kFrequencyStepHz);
+            if (hz < kMinHz || hz > kMaxHz) return false;
+            s.p25_rx_frequency_hz = static_cast<unsigned int>(hz);
+            if (!s.duplex || s.p25_tx_frequency_hz == 0U) s.p25_tx_frequency_hz = s.p25_rx_frequency_hz;
+            break;
+        }
+        case P25TxFrequency: {
+            const long long hz = static_cast<long long>(s.p25_tx_frequency_hz) + direction * static_cast<long long>(kFrequencyStepHz);
+            if (hz < kMinHz || hz > kMaxHz) return false;
+            s.p25_tx_frequency_hz = static_cast<unsigned int>(hz);
+            break;
+        }
+        case P25RxOffset:
+            s.p25_rx_offset_hz = std::clamp(s.p25_rx_offset_hz + direction * kOffsetStepHz, -kMaxOffsetHz, kMaxOffsetHz);
+            break;
+        case P25TxOffset:
+            s.p25_tx_offset_hz = std::clamp(s.p25_tx_offset_hz + direction * kOffsetStepHz, -kMaxOffsetHz, kMaxOffsetHz);
             break;
         case ColorCode:
             s.color_code = (s.color_code + direction + 16) % 16;
@@ -257,16 +297,12 @@ std::string SettingsForm::raw_value(int row) const {
     switch (row) {
         case Callsign: return s.callsign;
         case DmrId: return s.dmr_id ? std::to_string(s.dmr_id) : std::string();
-        case RxFrequency: return std::to_string(s.rx_frequency_hz / 1000000U) + "." + [&] {
-            char f[8];
-            std::snprintf(f, sizeof(f), "%04u", (s.rx_frequency_hz % 1000000U) / 100U);
-            return std::string(f);
-        }();
-        case TxFrequency: return std::to_string(s.tx_frequency_hz / 1000000U) + "." + [&] {
-            char f[8];
-            std::snprintf(f, sizeof(f), "%04u", (s.tx_frequency_hz % 1000000U) / 100U);
-            return std::string(f);
-        }();
+        case RxFrequency: return mhz_text(s.rx_frequency_hz);
+        case TxFrequency: return mhz_text(s.tx_frequency_hz);
+        case P25RxFrequency: return hotspot::p25_own_frequency(s) ? mhz_text(s.p25_rx_frequency_hz) : std::string();
+        case P25TxFrequency: return mhz_text(s.p25_tx_frequency_hz);
+        case P25RxOffset: return std::to_string(s.p25_rx_offset_hz);
+        case P25TxOffset: return std::to_string(s.p25_tx_offset_hz);
         case Server: return s.server;
         case Port: return std::to_string(s.port);
         case Password: return s.password;
@@ -279,11 +315,7 @@ std::string SettingsForm::raw_value(int row) const {
             return text;
         }
         case P25Talkgroup: return s.p25_talkgroup ? std::to_string(s.p25_talkgroup) : std::string();
-        case PocsagFrequency: {
-            char f[8];
-            std::snprintf(f, sizeof(f), "%04u", (s.pocsag_frequency_hz % 1000000U) / 100U);
-            return std::to_string(s.pocsag_frequency_hz / 1000000U) + "." + f;
-        }
+        case PocsagFrequency: return mhz_text(s.pocsag_frequency_hz);
         default: return {};
     }
 }
@@ -373,10 +405,14 @@ void SettingsForm::type(char c) {
         case RxFrequency:
         case TxFrequency:
         case PocsagFrequency:
+        case P25RxFrequency:
+        case P25TxFrequency:
             if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') buffer_ += c;
             break;
         case RxOffset:
         case TxOffset:
+        case P25RxOffset:
+        case P25TxOffset:
             if (std::isdigit(static_cast<unsigned char>(c)) || (c == '-' && buffer_.empty())) {
                 if (buffer_.size() < 5) buffer_ += c;
             }
@@ -474,6 +510,24 @@ std::string SettingsForm::commit_edit() {
             s.pocsag_frequency_hz = hz;
             break;
         }
+        case P25RxFrequency: {
+            if (text.empty()) {   // blank: back to the same as RX freq
+                s.p25_rx_frequency_hz = 0U;
+                s.p25_tx_frequency_hz = 0U;
+                break;
+            }
+            const unsigned int hz = parse_mhz(text);
+            if (hz == 0U) return "Type MHz, e.g. 144.9500";
+            s.p25_rx_frequency_hz = hz;
+            if (!s.duplex || s.p25_tx_frequency_hz == 0U) s.p25_tx_frequency_hz = hz;
+            break;
+        }
+        case P25TxFrequency: {
+            const unsigned int hz = parse_mhz(text);
+            if (hz == 0U) return "Type MHz, e.g. 144.9500";
+            s.p25_tx_frequency_hz = hz;
+            break;
+        }
         case DapnetKey:
             if (text.empty()) {   // nothing typed: keep the old one
                 cancel_edit();
@@ -492,6 +546,13 @@ std::string SettingsForm::commit_edit() {
             const long hz = std::strtol(text.c_str(), nullptr, 10);
             if (text.empty() || text == "-" || hz < -kMaxOffsetHz || hz > kMaxOffsetHz) return "Offset is -9999 to 9999 Hz";
             (selected_ == RxOffset ? s.rx_offset_hz : s.tx_offset_hz) = static_cast<int>(hz);
+            break;
+        }
+        case P25RxOffset:
+        case P25TxOffset: {
+            const long hz = std::strtol(text.c_str(), nullptr, 10);
+            if (text.empty() || text == "-" || hz < -kMaxOffsetHz || hz > kMaxOffsetHz) return "Offset is -9999 to 9999 Hz";
+            (selected_ == P25RxOffset ? s.p25_rx_offset_hz : s.p25_tx_offset_hz) = static_cast<int>(hz);
             break;
         }
         default:
@@ -564,6 +625,10 @@ std::string SettingsForm::value(int row) const {
         case PocsagEnabled: return s.pocsag_enabled ? "On" : "Off";
         case PocsagFrequency: return format_mhz(s.pocsag_frequency_hz);
         case DapnetKey: return s.dapnet_auth_key.empty() ? "not set" : "******";
+        case P25RxFrequency: return hotspot::p25_own_frequency(s) ? format_mhz(s.p25_rx_frequency_hz) : "Same as RX freq";
+        case P25TxFrequency: return format_mhz(s.p25_tx_frequency_hz);
+        case P25RxOffset: return signed_hz(s.p25_rx_offset_hz);
+        case P25TxOffset: return signed_hz(s.p25_tx_offset_hz);
         default: return {};
     }
 }
@@ -571,10 +636,11 @@ std::string SettingsForm::value(int row) const {
 const char* SettingsForm::hint() const {
     if (picking_) return "F/X move  Z/C page  0-9 find  ENTER pick";
     if (selected_ == P25Talkgroup && talkgroups_.size() > 1) return "F/X row   ENTER choose   ESC done";
-    if (editing_) return "Type   ENTER save   ESC cancel";
+    if (editing_) return selected_ == P25RxFrequency ? "Type, blank = same as RX   ENTER save" : "Type   ENTER save   ESC cancel";
     if (is_text_row(selected_)) {
         const bool steps = selected_ == RxFrequency || selected_ == TxFrequency || selected_ == RxOffset
-                        || selected_ == TxOffset || selected_ == PocsagFrequency;
+                        || selected_ == TxOffset || selected_ == PocsagFrequency || selected_ == P25RxFrequency
+                        || selected_ == P25TxFrequency || selected_ == P25RxOffset || selected_ == P25TxOffset;
         return steps ? "F/X row   Z/C step   ENTER type   ESC done" : "F/X row   ENTER edit   ESC done";
     }
     return "F/X row   Z/C change   ESC done";
