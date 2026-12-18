@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -99,9 +100,11 @@ public:
         P25Files p25;
     };
 
-    // Starts (or restarts) the hotspot with these settings.
+    // Starts (or restarts) the hotspot with these settings. Returns at once: the old run is stopped and the new
+    // one started on the engine's control thread, so a program that is slow to stop (a gateway stuck connecting to
+    // an unreachable server, say) never freezes the screen.
     void start(const Settings& settings, const Paths& paths);
-    // Stops the hotspot and waits for MMDVMHost to close the modem and the network.
+    // Stops the hotspot. Returns at once; the control thread waits for MMDVMHost and the gateways to close.
     void stop();
     bool started() const { return started_; }
 
@@ -125,6 +128,35 @@ private:
     };
 
     void run_thread(Settings settings, Paths paths);
+
+    // The control thread: does the waiting that stopping and starting take. Only it touches the threads below;
+    // only the UI thread touches status_.
+    struct Command {
+        enum Kind { Stop, Refresh, Run } kind{Stop};
+        Settings settings;
+        Paths paths;
+        bool keep_dapnet{false};   // POCSAG is unchanged: leave DAPNET logged in (M only swaps DMR and P25)
+        uint64_t generation{0};
+    };
+    void request(Command command);   // UI thread
+    void control_loop();
+    void signal_stop(bool keep_dapnet);   // asks what is running to stop, without waiting
+    void join_all();                      // control thread: waits for all but DAPNET to close
+    void stop_dapnet();                   // control thread: and DAPNET
+    void launch(const Command& command);
+    std::mutex control_mutex_;
+    std::condition_variable control_cv_;
+    std::vector<Command> commands_;   // at most one: the latest
+    bool quit_{false};
+    std::atomic<uint64_t> generation_{0};
+    std::atomic<bool> accept_{true};  // false while a run is being replaced: its last messages are dropped
+    std::atomic<bool> keep_dapnet_{false};   // ...except DAPNET's, when it stays logged in
+    std::string ui_dapnet_key_;       // UI thread: what the DAPNET gateway was last asked to run with
+    // DAPNETGateway runs on its own thread with its own stop flag, so a restart can leave it logged in: DAPNET's
+    // server stops answering an address that logs in too often.
+    std::thread dapnet_thread_;
+    std::atomic<bool> dapnet_stop_{false};
+    std::string dapnet_key_;          // control thread: what the running gateway runs with
     struct Gateway {
         const char* name;                        // "P25", "DAPNET"
         int (*main)(int argc, char** argv);      // the gateway's renamed main()
@@ -132,7 +164,7 @@ private:
         std::string ini;
         std::function<bool(std::string&)> write_ini;
     };
-    void run_gateway(Gateway gateway);
+    void run_gateway(Gateway gateway, std::atomic<bool>& stop);
     void apply_gateway_log(const std::string& gateway, const std::string& line);
     void apply_gateway_json(const std::string& gateway, const std::string& text);
     void add_page(uint32_t ric, const std::string& text);
@@ -144,7 +176,7 @@ private:
     void apply_app(const std::string& text);
     void finish_call(int slot, float duration, float ber, float loss);
     void demo_tick();
-    bool wait_or_stop(int milliseconds);
+    bool wait_or_stop(int milliseconds, const std::atomic<bool>& stop);
 
     static void event_sink(const char* topic, const char* text, void* context);
 
@@ -154,7 +186,6 @@ private:
     // Fetches the P25 reflector list while the hotspot cannot start yet (say, no DMR ID), so it is ready.
     std::thread refresh_thread_;
     std::atomic<bool> refresh_stop_{false};
-    void stop_refresh();
     std::atomic<bool> stop_{false};
     bool started_{false};
     bool demo_{false};
@@ -163,6 +194,9 @@ private:
 
     std::mutex mutex_;
     std::vector<Message> pending_;
+
+    // Declared last, so everything it uses exists before it starts.
+    std::thread control_;
 };
 
 } // namespace hotspot
