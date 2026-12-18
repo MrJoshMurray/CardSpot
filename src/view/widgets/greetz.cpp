@@ -6,6 +6,8 @@
 
 #include "greetz.h"
 
+#include <cctype>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -25,16 +27,29 @@ constexpr uint32_t kFrameMs = 30;
 
 const char kMessage[] = "GREETZ TO THE HAMSEXY CREW FROM MRJOSHUA XXX B=====================D";
 
+// "Music=Off" (any case, spaces allowed): a setting in greetz.txt rather than part of the message.
+bool is_music_setting(const std::string& line, bool& music) {
+    std::string squashed;
+    for (char c : line) {
+        if (c != ' ' && c != '\t') squashed += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (squashed.rfind("music=", 0) != 0) return false;
+    const std::string value = squashed.substr(6);
+    music = !(value == "off" || value == "no" || value == "0" || value == "false");
+    return true;
+}
+
 // The scroller text: ~/.config/cardspot/greetz.txt if it has any, else the built-in message. Lines are joined
-// with spaces and anything the 8x8 font can't draw becomes a space.
-std::string load_message() {
+// with spaces and anything the 8x8 font can't draw becomes a space. A "Music=Off" line turns the chiptune off.
+std::string load_message(bool& music) {
+    music = true;
     std::string text;
     if (const char* home = std::getenv("HOME")) {
         std::ifstream file(std::string(home) + "/.config/cardspot/greetz.txt");
         std::string line;
         while (std::getline(file, line) && text.size() < 4000) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.empty()) continue;
+            if (line.empty() || is_music_setting(line, music)) continue;
             if (!text.empty()) text += ' ';
             text += line;
         }
@@ -102,14 +117,20 @@ void Greetz::build() {
 
 void Greetz::show() {
     if (!core_obj_) build();
-    message_ = load_message();
+    message_ = load_message(music_on_);
     frame_ = 0;
     scroll_ = -kWidth;   // the message enters from the right
     lv_obj_move_foreground(core_obj_);
     lv_obj_clear_flag(core_obj_, LV_OBJ_FLAG_HIDDEN);
     draw_frame();
     lv_timer_resume(timer_);
-    music_.play();
+    if (music_on_) music_.play();
+}
+
+void Greetz::toggle_music() {
+    music_on_ = !music_on_;
+    if (music_on_) music_.play();
+    else music_.stop();
 }
 
 void Greetz::hide() {

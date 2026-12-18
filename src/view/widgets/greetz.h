@@ -26,6 +26,8 @@ public:
     void show();
     void hide();
     bool visible() const;
+    // S while it shows: music off or back on (until it is shown again).
+    void toggle_music();
 
 private:
     struct Star {
@@ -51,6 +53,7 @@ private:
     int scroll_{0};
     std::string message_;
     audio::Chiptune music_;
+    bool music_on_{true};
 };
 
 } // namespace view::widgets

@@ -201,6 +201,7 @@ private:
         // F12: the greetz demo, which takes every key until ESC.
         if (greetz_->visible()) {
             if (key == LV_KEY_ESC && !long_pressed) greetz_->hide();
+            else if ((key == 's' || key == 'S') && !long_pressed) greetz_->toggle_music();
             return true;
         }
         if (key == platform::kKeyF12 && !long_pressed) {
