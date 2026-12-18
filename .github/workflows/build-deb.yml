@@ -1,0 +1,53 @@
+name: Build Cardputer package
+
+# Cross-compiles the arm64 .deb for the Cardputer Zero on GitHub's runners, the same way
+# the README describes for an Ubuntu machine, and keeps it as a downloadable artifact.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-deb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the GCC 14 aarch64 cross compiler, CMake and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-14-aarch64-linux-gnu g++-14-aarch64-linux-gnu
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$(command -v aarch64-linux-gnu-gcc-14)" "$RUNNER_TEMP/bin/aarch64-linux-gnu-gcc"
+          ln -s "$(command -v aarch64-linux-gnu-g++-14)" "$RUNNER_TEMP/bin/aarch64-linux-gnu-g++"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          pip install --user cmake ninja
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the Cardputer sysroot
+        uses: actions/cache@v4
+        with:
+          path: .cache/sdk_bsp-src
+          key: cp0-sysroot-${{ hashFiles('cmake/toolchains/cp0-aarch64-linux-gnu.cmake') }}
+
+      - name: Build the .deb
+        run: |
+          S=$PWD/.cache/sdk_bsp-src
+          export CFLAGS="-nostdinc -isystem /usr/lib/gcc-cross/aarch64-linux-gnu/14/include -isystem $S/usr/include/aarch64-linux-gnu -isystem $S/usr/include"
+          export CXXFLAGS="-nostdinc -nostdinc++ -isystem $S/usr/include/c++/14 -isystem $S/usr/include/aarch64-linux-gnu/c++/14 $CFLAGS"
+          cmake --workflow --preset cp0-cross-package
+          ls -l dist
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardSpot-arm64-deb-${{ github.sha }}
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 30

@@ -118,6 +118,9 @@ export CXXFLAGS="-nostdinc -nostdinc++ -isystem $S/usr/include/c++/14 -isystem $
 cmake --workflow --preset cp0-cross-package
 ```
 
+**GitHub Actions.** Every push builds the arm64 .deb on GitHub's runners with the steps above
+([build-deb.yml](.github/workflows/build-deb.yml)). Download it from the run's *Artifacts* section.
+
 ## Testing without hardware
 
 `tools/test/` has a fake MMDVM modem on a pseudo-terminal, a fake DMR master on 127.0.0.1 that accepts any login and
