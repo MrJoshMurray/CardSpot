@@ -312,8 +312,11 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         default: net_dot_subject_.set(kGrey); break;
     }
     char slot_text[48];
-    std::snprintf(slot_text, sizeof(slot_text), "%s%s%s %s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
-                  s.pocsag_enabled ? "POC " : "", s.duplex ? "Duplex" : "Simplex");
+    // With all three modes on there is no room for Simplex/Duplex as well.
+    const bool all_modes = s.dmr_enabled && s.p25_enabled && s.pocsag_enabled;
+    std::snprintf(slot_text, sizeof(slot_text), "%s%s%s%s", s.dmr_enabled ? "DMR " : "", s.p25_enabled ? "P25 " : "",
+                  s.pocsag_enabled ? (all_modes ? "DAPNET" : "DAPNET ") : "",
+                  all_modes ? "" : s.duplex ? "Duplex" : "Simplex");
     slot_chip_subject_.set(slot_text);
 
     // The call panel: a call in progress, or what the hotspot is doing.
