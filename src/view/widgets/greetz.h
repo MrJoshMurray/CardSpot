@@ -26,8 +26,9 @@ public:
     void show();
     void hide();
     bool visible() const;
-    // S while it shows: music off or back on (until it is shown again).
+    // The keyboard's mute and volume keys while it shows. Mute lasts until it is shown again; the volume stays.
     void toggle_music();
+    void change_volume(int direction);
 
 private:
     struct Star {

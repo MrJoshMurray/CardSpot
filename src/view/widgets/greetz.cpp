@@ -127,6 +127,11 @@ void Greetz::show() {
     if (music_on_) music_.play();
 }
 
+void Greetz::change_volume(int direction) {
+    music_.set_volume(music_.volume() + direction);
+    if (!music_on_ && direction > 0) toggle_music();   // turning it up unmutes
+}
+
 void Greetz::toggle_music() {
     music_on_ = !music_on_;
     if (music_on_) music_.play();

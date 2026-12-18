@@ -222,7 +222,10 @@ void Chiptune::run() {
     Synth synth;
     std::array<int16_t, 1024> buffer{};
     while (!stop_) {
-        for (auto& sample : buffer) sample = synth.next();
+        const int volume = volume_;
+        for (auto& sample : buffer) {
+            sample = static_cast<int16_t>(static_cast<int>(synth.next()) * volume * volume / (kMaxVolume * kMaxVolume));
+        }
         const auto* data = reinterpret_cast<const char*>(buffer.data());
         size_t left = sizeof(buffer);
         while (left > 0 && !stop_) {
@@ -240,6 +243,10 @@ void Chiptune::run() {
     waitpid(pid, nullptr, 0);
     child_ = -1;
 #endif
+}
+
+void Chiptune::set_volume(int volume) {
+    volume_ = std::clamp(volume, 0, kMaxVolume);
 }
 
 } // namespace audio

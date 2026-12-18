@@ -24,10 +24,16 @@ public:
     void play();
     void stop();
 
+    // Loudness in steps of 0 (silent) to kMaxVolume, applied as it plays. Kept between plays.
+    static constexpr int kMaxVolume = 10;
+    int volume() const { return volume_; }
+    void set_volume(int volume);
+
 private:
     void run();
 
     std::thread thread_;
+    std::atomic<int> volume_{kMaxVolume};
     std::atomic<bool> stop_{false};
     std::atomic<int> child_{-1};
 };
