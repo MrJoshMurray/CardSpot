@@ -676,7 +676,19 @@ void Engine::apply_gateway_json(const std::string& gateway, const std::string& t
     }
 }
 
+// DAPNET's own broadcasts, which the hotspot still sends (pagers set their clocks and fill their news slots from
+// them) but which are not messages to anyone: the time on RICs 200-224 (Skyper, Alphapoc, Swissphone and others,
+// "YYYYMMDDHHMMSS..." or "XTIME=..."), Skyper's activation on 8 and its rubric names and news on 2504, 4512 and 4520.
+static bool is_dapnet_system_page(uint32_t ric, const std::string& text) {
+    switch (ric) {
+        case 8: case 200: case 208: case 216: case 224: case 2504: case 4512: case 4520: return true;
+        default: break;
+    }
+    return text.rfind("YYYYMMDDHHMMSS", 0) == 0 || text.rfind("XTIME=", 0) == 0;
+}
+
 void Engine::add_page(uint32_t ric, const std::string& text) {
+    if (is_dapnet_system_page(ric, text)) return;
     Call page;
     page.page = true;
     page.network = true;
@@ -765,7 +777,7 @@ void Engine::demo_tick() {
         Call page;
         page.page = true;
         page.network = true;
-        page.dst_id = 2504;
+        page.dst_id = 1234567;
         page.text = "Net tonight 2000 on TG 2350";
         page.ended = ago(4);
         status_.heard.insert(status_.heard.begin() + 2, page);
