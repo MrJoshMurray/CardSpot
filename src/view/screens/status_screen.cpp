@@ -8,6 +8,11 @@
 
 #include "screen_util.h"
 
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <string>
+
 namespace screen {
 namespace {
 
@@ -86,7 +91,57 @@ void StatusScreen::build_content(lv_obj_t* content) {
     });
 
     auto* main = ui_label(card, dark, ui_font(assets(), 20, true), 12, 1, 222);
+    lv_obj_set_width(main, LV_SIZE_CONTENT);   // so the flag and country can follow the callsign
+    lv_obj_set_style_max_width(main, 222, 0);
     lv_label_bind_text(main, vm.call_main_subject(), nullptr);
+
+    // The caller's flag and country, between the callsign and the time.
+    auto* flag = lv_image_create(card);
+    lv_obj_add_flag(flag, LV_OBJ_FLAG_HIDDEN);
+    auto* country = ui_label(card, dark, ui_font(assets(), 14), 0, 6, 100);
+    lv_label_bind_text(country, vm.call_country_subject(), nullptr);
+    ui_dim(country, dark);
+    struct CountryRow {
+        lv_obj_t* main;
+        lv_obj_t* flag;
+        lv_obj_t* country;
+        app::AssetManager* assets;
+    };
+    auto* row = new CountryRow{main, flag, country, &assets()};
+    lv_obj_add_event_cb(card, [](lv_event_t* e) { delete static_cast<CountryRow*>(lv_event_get_user_data(e)); },
+                        LV_EVENT_DELETE, row);
+    // A fixed column with room for a long callsign; a longer one still pushes them right.
+    static const auto place = [](CountryRow* r) {
+        lv_obj_update_layout(r->main);
+        const int32_t main_right = lv_obj_get_x(r->main) + lv_obj_get_width(r->main);
+        int32_t x = std::max<int32_t>(140, main_right + 8);
+        if (!lv_obj_has_flag(r->flag, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_set_pos(r->flag, x, 8);
+            x += 16 + 5;
+        }
+        lv_obj_set_pos(r->country, x, 5);
+        lv_obj_set_width(r->country, std::max<int32_t>(0, 252 - x));   // up to where the time starts
+    };
+    reactive::observe_obj(flag, vm.call_flag_subject(), [](lv_observer_t* observer, lv_subject_t* subject) {
+        auto* r = static_cast<CountryRow*>(lv_observer_get_user_data(observer));
+        const char* code = lv_subject_get_string(subject);
+        const char* previous = lv_subject_get_previous_string(subject);
+        if (previous && std::strcmp(code, previous) == 0 && lv_image_get_src(r->flag)) {
+            return;   // the same caller: keep the decoded image
+        }
+        const auto path = code[0] ? r->assets->resolve(std::string("images/flags/") + code + ".png")
+                                  : std::filesystem::path();
+        if (path.empty()) {
+            lv_obj_add_flag(r->flag, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_image_set_src(r->flag, ("A:" + path.string()).c_str());
+            lv_obj_remove_flag(r->flag, LV_OBJ_FLAG_HIDDEN);
+        }
+        place(r);
+    }, row);
+    reactive::observe_obj(main, vm.call_main_subject(), [](lv_observer_t* observer, lv_subject_t*) {
+        place(static_cast<CountryRow*>(lv_observer_get_user_data(observer)));
+    }, row);
     auto* time = ui_label(card, dark, ui_font(assets(), 16), 222, 4, 74);
     lv_label_bind_text(time, vm.call_time_subject(), nullptr);
     lv_obj_set_style_text_align(time, LV_TEXT_ALIGN_RIGHT, 0);

@@ -55,6 +55,9 @@ public:
     lv_subject_t* call_main_subject() { return call_main_subject_.native(); }
     lv_subject_t* call_sub_subject() { return call_sub_subject_.native(); }
     lv_subject_t* call_time_subject() { return call_time_subject_.native(); }
+    // The caller's country from their callsign prefix, and its flag (a file under images/flags); empty if unknown.
+    lv_subject_t* call_country_subject() { return call_country_subject_.native(); }
+    lv_subject_t* call_flag_subject() { return call_flag_subject_.native(); }
     lv_subject_t* call_tone_subject() { return call_tone_subject_.native(); }
     lv_subject_t* heard_src_subject(int row) { return heard_src_subjects_[row].native(); }
     lv_subject_t* heard_info_subject(int row) { return heard_info_subjects_[row].native(); }
@@ -144,6 +147,8 @@ private:
     reactive::StringSubject<48> call_main_subject_;
     reactive::StringSubject<64> call_sub_subject_;
     reactive::StringSubject<16> call_time_subject_;
+    reactive::StringSubject<32> call_country_subject_;
+    reactive::StringSubject<16> call_flag_subject_;
     reactive::IntSubject call_tone_subject_;
     std::array<reactive::StringSubject<16>, kHeardRows> heard_src_subjects_;
     std::array<reactive::StringSubject<64>, kHeardRows> heard_info_subjects_;

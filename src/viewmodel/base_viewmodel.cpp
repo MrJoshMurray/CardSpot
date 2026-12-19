@@ -6,6 +6,7 @@
  */
 
 #include "base_viewmodel.h"
+#include "callsign_country.h"
 
 #include <algorithm>
 #include <cctype>
@@ -331,6 +332,9 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
     if (active_slot >= 0) {
         const auto& call = status.calls[active_slot];
         call_main_subject_.set(call.src.c_str());
+        const auto country = model::callsign_country(call.src);
+        call_country_subject_.set(country.name ? country.name : "");
+        call_flag_subject_.set(country.flag ? country.flag : "");
         const std::string sub = destination(call) + "   " + (call.p25 ? std::string("P25") : "TS" + std::to_string(call.slot))
                               + "   " + (call.network ? "Network" : "Your radio");
         call_sub_subject_.set(sub.c_str());
@@ -341,6 +345,8 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         link = call.network ? 2 : 3;
     } else {
         call_time_subject_.set("");
+        call_country_subject_.set("");
+        call_flag_subject_.set("");
         std::string where = model::format_mhz(hotspot::active_radio(s).rx_hz);
         if (s.dmr_enabled) where += "   " + s.network;
         if (s.p25_enabled) where += "   P25 " + (status.p25_link.empty() || status.p25_link == "Not linked" ? std::string("unlinked") : status.p25_link);
