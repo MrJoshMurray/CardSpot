@@ -19,9 +19,11 @@
 // CardSpot: an in-process stand-in for upstream's MQTT client (see MQTTConnection.h).
 
 #include "MQTTConnection.h"
+#include "QSODisplay.h"
 
 #include <atomic>
 #include <cassert>
+#include <cstring>
 
 namespace {
 std::atomic<MMDVMHostEventSink> s_sink{nullptr};
@@ -34,9 +36,15 @@ void MMDVMHostSetEventSink(MMDVMHostEventSink sink, void* context)
 	s_sink    = sink;
 }
 
-CMQTTConnection::CMQTTConnection(const std::string&, unsigned short, const std::string&, const bool, const std::string&, const std::string&, const std::vector<std::pair<std::string, void (*)(const unsigned char*, unsigned int)>>&, unsigned int, MQTT_QOS) :
-m_open(false)
+CMQTTConnection::CMQTTConnection(const std::string&, unsigned short, const std::string&, const bool, const std::string&, const std::string&, const std::vector<std::pair<std::string, void (*)(const unsigned char*, unsigned int)>>& subs, unsigned int, MQTT_QOS) :
+m_open(false),
+m_qsoInfo(nullptr)
 {
+	// The host's "qso-info" handler queues a QSO frame for the modem: QSODisplay feeds it the calls.
+	for (const auto& sub : subs) {
+		if (sub.first == "qso-info")
+			m_qsoInfo = sub.second;
+	}
 }
 
 CMQTTConnection::~CMQTTConnection()
@@ -61,6 +69,9 @@ bool CMQTTConnection::publish(const char* topic, const char* text)
 	MMDVMHostEventSink sink = s_sink;
 	if (sink != nullptr)
 		sink(topic, text, s_context);
+
+	if (m_qsoInfo != nullptr && ::strcmp(topic, "json") == 0)
+		QSODisplayEvent(text, m_qsoInfo);
 
 	return true;
 }

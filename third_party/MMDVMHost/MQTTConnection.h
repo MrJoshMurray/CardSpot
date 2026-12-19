@@ -52,6 +52,7 @@ public:
 
 private:
 	bool m_open;
+	void (*m_qsoInfo)(const unsigned char* data, unsigned int length);   // CardSpot: the host's "qso-info" handler
 };
 
 #endif
