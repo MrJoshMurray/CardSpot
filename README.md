@@ -159,3 +159,6 @@ M5Stack's CardputerZero template, which is MIT (`LICENSE-TEMPLATE-MIT`).
 
 MMDVMHost, P25Gateway and DAPNETGateway are by Jonathan Naylor G4KLX and others. The direct master login (`DMRDirectNetwork`) is
 Matthew's. The P25 voice prompts are from P25Clients.
+
+The flags are from [flag-icons](https://github.com/lipis/flag-icons) (MIT, `assets/images/flags/LICENSE.txt`). The
+caller's country comes from their callsign prefix (`tools/flags/prefixes.py`; run `tools/flags/gen.py` after editing).
