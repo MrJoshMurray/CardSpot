@@ -278,6 +278,11 @@ m_serialLength(0U)
 
 CMMDVMHost::~CMMDVMHost()
 {
+#if defined(MMDVM_EMBEDDED)
+	if (host == this)
+		host = nullptr;
+#endif
+
 	CUDPSocket::shutdown();
 
 	delete[] m_serialBuffer;
@@ -285,6 +290,11 @@ CMMDVMHost::~CMMDVMHost()
 
 int CMMDVMHost::run()
 {
+#if defined(MMDVM_EMBEDDED)
+	// CardSpot: the app makes the host itself (main() is not built), so the static callbacks need it set here.
+	host = this;
+#endif
+
 	bool ret = m_conf.read();
 	if (!ret) {
 		::fprintf(stderr, "MMDVM-Host: cannot read the .ini file\n");
@@ -1519,6 +1529,7 @@ int CMMDVMHost::run()
 
 	m_modem->close();
 	delete m_modem;
+	m_modem = nullptr;
 
 	if (m_mqtt != nullptr) {
 		m_mqtt->close();
@@ -3245,9 +3256,8 @@ void CMMDVMHost::onDisplay(const unsigned char* message, unsigned int length)
 
 void CMMDVMHost::onQSOInfo(const unsigned char* message, unsigned int length)
 {
-	assert(host != nullptr);
 	assert(message != nullptr);
 
-	if (host->m_modem != nullptr)
+	if (host != nullptr && host->m_modem != nullptr)
 		host->m_modem->writeQSOInfo(message, length);
 }
