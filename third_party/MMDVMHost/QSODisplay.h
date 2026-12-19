@@ -18,7 +18,10 @@
 typedef void (*QSOInfoWriter)(const unsigned char* data, unsigned int length);
 
 // Called on the host's thread with each "json" event; writes a frame through writer when the event is
-// the start of a call, a page, or the return to idle (the IP address for the idle screen).
+// the start of a call, a page, or the return to idle (the idle text below).
+// The bottom line of the idle screen, such as "DMR 434.0000 MHz". Set before the host opens the modem.
+void QSODisplaySetIdleText(const std::string& text);
+
 void QSODisplayEvent(const std::string& text, QSOInfoWriter writer);
 
 #endif

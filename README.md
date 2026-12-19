@@ -23,7 +23,7 @@ The **Modem** and **Network** lights go green when the hat has answered and the 
 
 If the bridge has an OLED, it shows each call as it starts (callsign, slot or mode, talkgroup, RF or Net) and each page
 (RIC and text; DAPNET's own time and news pages are left out), as MMDVMHost's OLED would on a Pi. When idle it shows
-the Cardputer's IP address under the bridge's own lines.
+the mode and frequency in use (such as `DMR 434.0000 MHz`) under the bridge's own lines.
 
 ## Keys
 

@@ -17,6 +17,7 @@
  */
 
 #include "MMDVM-Host.h"
+#include "QSODisplay.h"
 #include "NXDNKenwoodNetwork.h"
 #include "NXDNIcomNetwork.h"
 #include "RSSIInterpolator.h"
@@ -300,6 +301,17 @@ int CMMDVMHost::run()
 		::fprintf(stderr, "MMDVM-Host: cannot read the .ini file\n");
 		return 1;
 	}
+
+#if defined(MMDVM_EMBEDDED)
+	{
+		// CardSpot: the mode and frequency for the bottom line of the bridge's idle screen.
+		const char* mode = m_conf.getDMREnabled() ? "DMR" : (m_conf.getP25Enabled() ? "P25" : "POCSAG");
+		const unsigned int hz = m_conf.getDMREnabled() || m_conf.getP25Enabled() ? m_conf.getModemRXFrequency() : m_conf.getPOCSAGFrequency();
+		char text[32U];
+		::snprintf(text, sizeof(text), "%s %u.%04u MHz", mode, hz / 1000000U, (hz % 1000000U) / 100U);
+		QSODisplaySetIdleText(text);
+	}
+#endif
 
 #if !defined(_WIN32) && !defined(_WIN64)
 	bool m_daemon = m_conf.getDaemon();

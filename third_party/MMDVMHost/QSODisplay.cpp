@@ -12,11 +12,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include <arpa/inet.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netinet/in.h>
-
 #include <cstdio>
 #include <cstring>
 
@@ -118,42 +113,26 @@ void writePOCSAG(const nlohmann::json& event, QSOInfoWriter writer)
 	writer(data, (unsigned int)(length + 8U));
 }
 
-// The first IPv4 address on an interface that is up, other than loopback.
-std::string address()
-{
-	struct ifaddrs* list = nullptr;
-	if (::getifaddrs(&list) != 0)
-		return std::string();
-
-	std::string found;
-	for (struct ifaddrs* entry = list; entry != nullptr && found.empty(); entry = entry->ifa_next) {
-		if (entry->ifa_addr == nullptr || entry->ifa_addr->sa_family != AF_INET)
-			continue;
-		if ((entry->ifa_flags & IFF_UP) == 0U || (entry->ifa_flags & IFF_LOOPBACK) != 0U)
-			continue;
-		char text[INET_ADDRSTRLEN];
-		const struct sockaddr_in* in = reinterpret_cast<const struct sockaddr_in*>(entry->ifa_addr);
-		if (::inet_ntop(AF_INET, &in->sin_addr, text, sizeof(text)) != nullptr)
-			found = text;
-	}
-
-	::freeifaddrs(list);
-	return found;
-}
+std::string s_idleText;
 
 void writeIdle(QSOInfoWriter writer)
 {
-	const std::string ip = address();
-	if (ip.empty())
+	if (s_idleText.empty())
 		return;
 
+	// The bridge shows this frame's text on the bottom line of its idle screen (it was meant for an IP address).
 	unsigned char data[32U];
 	data[0U] = MODE_IP;
-	const size_t length = ip.size() < sizeof(data) - 1U ? ip.size() : sizeof(data) - 1U;
-	::memcpy(data + 1U, ip.data(), length);
+	const size_t length = s_idleText.size() < sizeof(data) - 1U ? s_idleText.size() : sizeof(data) - 1U;
+	::memcpy(data + 1U, s_idleText.data(), length);
 	writer(data, (unsigned int)(length + 1U));
 }
 
+}
+
+void QSODisplaySetIdleText(const std::string& text)
+{
+	s_idleText = text;
 }
 
 void QSODisplayEvent(const std::string& text, QSOInfoWriter writer)
