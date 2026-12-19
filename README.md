@@ -87,7 +87,11 @@ on, and keeps it in `~/.config/cardspot/`:
 The Info page shows the linked talkgroup and how many reflectors the gateway loaded.
 
 Files live in `~/.config/cardspot/`: `settings.conf`, and the `MMDVM-Host.ini` made from it each time the hotspot
-starts. A `DMRIds.dat` placed there replaces the copy that ships with the app (used to show callsigns).
+starts. `DMRIds.dat`, the ID-to-callsign list used to show who is talking on DMR and P25, starts as a copy of the
+one that ships with the app. While the hotspot runs, CardSpot refreshes it from
+[Pi-Star's daily copy](https://www.pistar.uk/downloads/DMRIds.dat) of the RadioID database, at most once a day (six
+hours after a failed try), and keeps the old list if a download fails or looks wrong. The Log page says how many IDs
+are in use. MMDVMHost and P25Gateway pick up a new list on the next restart (M, or saving settings) or within a day.
 
 ## How it works
 

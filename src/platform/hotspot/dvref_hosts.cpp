@@ -6,6 +6,8 @@
 
 #include "dvref_hosts.h"
 
+#include "curl_fetch.h"
+
 #include <nlohmann/json.hpp>
 
 #include <cctype>
@@ -15,14 +17,8 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
-#include <thread>
+#include <vector>
 
-#ifndef _WIN32
-#include <csignal>
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 #ifndef CARDSPOT_VERSION
 #define CARDSPOT_VERSION "0.1.0"
@@ -58,62 +54,6 @@ std::string read_file(const std::string& path) {
     return text.str();
 }
 
-#ifndef _WIN32
-// Runs curl without a shell, so nothing in the callsign is interpreted. Returns the HTTP status (0 if curl failed).
-int run_curl(const std::string& body_path, const std::string& headers_path, const std::string& callsign,
-             const std::atomic<bool>& stop) {
-    int out[2];
-    if (pipe(out) != 0) return 0;
-
-    const std::string agent = std::string("User-Agent: CardSpot/") + CARDSPOT_VERSION;
-    const std::string call = "X-DVRef-Callsign: " + callsign;
-    const std::string contact = std::string("X-DVRef-Contact: ") + kContact;
-    const char* argv[] = {"curl", "-sS", "--max-time", "30", "--connect-timeout", "10",
-                          "-o", body_path.c_str(), "-D", headers_path.c_str(), "-w", "%{http_code}",
-                          "-H", agent.c_str(), "-H", call.c_str(), "-H", contact.c_str(),
-                          "-H", "Accept: application/json", kUrl, nullptr};
-
-    const pid_t pid = fork();
-    if (pid < 0) {
-        close(out[0]);
-        close(out[1]);
-        return 0;
-    }
-    if (pid == 0) {
-        dup2(out[1], STDOUT_FILENO);
-        const int null = open("/dev/null", O_WRONLY);
-        if (null >= 0) dup2(null, STDERR_FILENO);
-        close(out[0]);
-        close(out[1]);
-        execvp("curl", const_cast<char* const*>(argv));
-        _exit(127);
-    }
-    close(out[1]);
-
-    int status = 0;
-    while (true) {
-        const pid_t done = waitpid(pid, &status, WNOHANG);
-        if (done == pid) break;
-        if (done < 0) {
-            status = -1;
-            break;
-        }
-        if (stop) {
-            kill(pid, SIGTERM);
-            waitpid(pid, &status, 0);
-            close(out[0]);
-            return 0;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-
-    char code[16] = {};
-    const ssize_t got = read(out[0], code, sizeof(code) - 1);
-    close(out[0]);
-    if (got <= 0 || status < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return 0;
-    return std::atoi(code);
-}
-#endif
 
 // Retry-After from the response headers, in seconds; 0 if there is none.
 long retry_after(const std::string& headers_path) {
@@ -205,7 +145,11 @@ void refresh_dvref_p25_hosts(const std::string& hosts_json, const std::string& c
     const std::string body_path = hosts_json + ".download";
     const std::string headers_path = hosts_json + ".headers";
     log("DVRef: downloading the P25 reflector list");
-    const int code = run_curl(body_path, headers_path, callsign, stop);
+    const std::vector<std::string> headers = {std::string("User-Agent: CardSpot/") + CARDSPOT_VERSION,
+                                              "X-DVRef-Callsign: " + callsign,
+                                              std::string("X-DVRef-Contact: ") + kContact,
+                                              "Accept: application/json"};
+    const int code = curl_fetch(kUrl, headers, body_path, headers_path, 30, stop);
     if (stop) return;
 
     long next = now + kAfterFailure;
