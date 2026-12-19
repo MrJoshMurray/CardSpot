@@ -110,11 +110,11 @@ void StatusScreen::build_content(lv_obj_t* content) {
     auto* row = new CountryRow{main, flag, country, &assets()};
     lv_obj_add_event_cb(card, [](lv_event_t* e) { delete static_cast<CountryRow*>(lv_event_get_user_data(e)); },
                         LV_EVENT_DELETE, row);
-    // Place them after the callsign, whose width changes with each call.
+    // A fixed column with room for a long callsign; a longer one still pushes them right.
     static const auto place = [](CountryRow* r) {
         lv_obj_update_layout(r->main);
         const int32_t main_right = lv_obj_get_x(r->main) + lv_obj_get_width(r->main);
-        int32_t x = main_right + 8;
+        int32_t x = std::max<int32_t>(140, main_right + 8);
         if (!lv_obj_has_flag(r->flag, LV_OBJ_FLAG_HIDDEN)) {
             lv_obj_set_pos(r->flag, x, 8);
             x += 16 + 5;
