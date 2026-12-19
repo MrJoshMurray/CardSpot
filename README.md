@@ -21,6 +21,22 @@ whichever one is in use, and to the POCSAG frequency to send a page.
 
 The **Modem** and **Network** lights go green when the hat has answered and the master has accepted the login.
 
+## The Status page
+
+The call panel shows who is talking: their callsign, then their country (or UK nation, or Crown dependency) and its
+flag, worked out from the callsign's prefix, with a portable prefix such as `F/` or `/EA8` taking priority. A caller
+whose ID isn't in `DMRIds.dat` shows as a number, with no country. Below it are the talkgroup, slot or mode, and
+whether the call came from the network or your radio, then the last few calls and pages heard.
+
+The icon next to the title shows which way audio is going:
+
+| Icon | Meaning |
+| --- | --- |
+| Grey stop | The hotspot is stopped, or the modem or network is not up yet |
+| Pause (white in dark mode) | Ready, nobody talking |
+| Green play | Sending a network call to your radio |
+| Red record | Your radio is transmitting to the hotspot |
+
 If the bridge has an OLED, it shows each call as it starts (callsign, slot or mode, talkgroup, RF or Net) and each page
 (RIC and text; DAPNET's own time and news pages are left out), as MMDVMHost's OLED would on a Pi. When idle it shows
 the mode and frequency in use (such as `DMR 434.0000 MHz`) under the bridge's own lines.
