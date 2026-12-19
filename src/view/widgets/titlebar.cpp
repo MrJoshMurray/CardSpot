@@ -21,8 +21,11 @@ namespace view::widgets {
 namespace {
 
 constexpr uint32_t kDeviceRefreshTicks = 5;
-constexpr const char* kRadioDisconnected = "\uE46C";
-constexpr const char* kRadioReceiving = "\uE3D0";
+// Phosphor Fill glyphs for the hotspot's link
+constexpr const char* kRadioDisconnected = "\uE46C";   // stop
+constexpr const char* kRadioIdle = "\uE39E";           // pause
+constexpr const char* kRadioToRadio = "\uE3D0";        // play: sending the network's audio to your radio
+constexpr const char* kRadioFromRadio = "\uE3EE";      // record: your radio is transmitting to the hotspot
 
 const char* wifi_icon(int32_t strength_percent, bool connected) {
     if (!connected || strength_percent < 0) {
@@ -187,13 +190,19 @@ void TitleBar::refresh_device_status() {
 }
 
 void TitleBar::refresh_radio_status() {
-    // The hotspot's link: grey while down, green when modem and network are up, red during a call.
+    // The hotspot's link: a grey stop while down, a pause when ready and quiet (white in dark mode),
+    // a green play while it sends a network call to your radio, a red record while your radio transmits to it.
     const int32_t state = lv_subject_get_int(view_model_.link_state_subject());
-    const char* glyph = state == 0 ? kRadioDisconnected : kRadioReceiving;
+    const char* glyph = kRadioDisconnected;
     lv_color_t color = lv_color_hex(0x808080);
     if (state == 1) {
-        color = lv_color_hex(0x20a050);
+        glyph = kRadioIdle;
+        color = view::palette(lv_subject_get_int(view_model_.dark_mode_subject()) != 0).text;
     } else if (state == 2) {
+        glyph = kRadioToRadio;
+        color = lv_color_hex(0x20a050);
+    } else if (state == 3) {
+        glyph = kRadioFromRadio;
         color = lv_color_hex(0xe05050);
     }
     lv_label_set_text(radio_status_label_, glyph);
