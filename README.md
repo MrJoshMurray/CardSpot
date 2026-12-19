@@ -52,7 +52,6 @@ the mode and frequency in use (such as `DMR 434.0000 MHz`) under the bridge's ow
 | `U` / `I` | Dark / light theme |
 | `M` | Swap between DMR and P25, each on its own frequency, and restart the hotspot if it is running |
 | `H` | Key guide |
-| `F12` | Greetz: a demoscene-style scroller with a chiptune. `Fn` + mute / volume keys control the music; `ESC` leaves |
 | Hold `ESC` | Exit (stops the hotspot) |
 
 On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequency by 12.5 kHz or an offset by 50 Hz),
@@ -106,9 +105,6 @@ on, and keeps it in `~/.config/cardspot/`:
   CardSpot creates it the first time, with a short note at the top.
 
 The Info page shows the linked talkgroup and how many reflectors the gateway loaded.
-
-The greetz scroller shows the text in `~/.config/cardspot/greetz.txt` if there is one (lines are joined with spaces),
-or a built-in message. A line `Music=Off` in that file starts it with the music off.
 
 Files live in `~/.config/cardspot/`: `settings.conf`, and the `MMDVM-Host.ini` made from it each time the hotspot
 starts. `DMRIds.dat`, the ID-to-callsign list used to show who is talking on DMR and P25, starts as a copy of the
