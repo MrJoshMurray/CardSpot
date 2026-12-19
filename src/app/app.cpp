@@ -368,13 +368,19 @@ int Application::run() {
     }
     view_model.set_settings(settings);
 
-    // A DMR ID file in the user directory wins over the one installed with the app.
-    std::string id_file = (dir / "DMRIds.dat").string();
-    if (!std::filesystem::exists(id_file)) {
-        const auto bundled = assets.resolve("data/DMRIds.dat");
-        id_file = bundled.empty() ? std::string() : bundled.string();
+    // The DMR ID list lives in the user directory, where the hotspot keeps it up to date (see dmr_ids.h). The
+    // first time, it starts as a copy of the one installed with the app, so callsigns show even before a download.
+    const std::string id_file = (dir / "DMRIds.dat").string();
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        if (!std::filesystem::exists(id_file, ec)) {
+            const auto bundled = assets.resolve("data/DMRIds.dat");
+            if (!bundled.empty()) std::filesystem::copy_file(bundled, id_file, ec);
+            if (ec) LOG_WARN("could not copy the bundled DMR ID list: {}", ec.message());
+        }
     }
-    LOG_INFO("DMR ID file: {}", id_file.empty() ? "none" : id_file);
+    LOG_INFO("DMR ID file: {}", id_file);
 
 #if USE_DESKTOP
     DesktopSimulatorFrame simulator_frame(assets);

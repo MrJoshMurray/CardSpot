@@ -5,6 +5,7 @@
  */
 
 #include "hotspot_engine.h"
+#include "dmr_ids.h"
 #include "dvref_hosts.h"
 
 #include "DMRDirectNetwork.h"
@@ -284,6 +285,17 @@ void Engine::launch(const Command& command) {
             refresh_dvref_p25_hosts(paths.p25.hosts_json, settings.callsign, stop_,
                                     [](const std::string& line) { CardSpotGatewayEvent("DVRef", "log", line.c_str()); });
             run_gateway(p25, stop_);
+        });
+    }
+    if (settings.dmr_enabled || settings.p25_enabled) {
+        // Bring the callsign list up to date (when it is due) beside the hotspot, not before it: MMDVMHost and
+        // P25Gateway start with the list they have and reread it every 24 hours and on every restart.
+        gateway_threads_.emplace_back([this, id_file = paths.id_file] {
+            auto log = [](const std::string& line) { CardSpotGatewayEvent("IDs", "log", line.c_str()); };
+            if (!id_file.empty()) refresh_dmr_ids(id_file, stop_, log);
+            if (stop_) return;
+            const std::string what = describe_dmr_ids(id_file);
+            if (!what.empty()) log("DMR IDs: using " + what);
         });
     }
     if (settings.pocsag_enabled && !dapnet_thread_.joinable()) {
