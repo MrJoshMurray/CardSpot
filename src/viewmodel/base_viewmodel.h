@@ -44,7 +44,7 @@ public:
     lv_subject_t* current_page_subject() { return current_page_subject_.native(); }
     lv_subject_t* quit_requested_subject() { return quit_requested_subject_.native(); }
     lv_subject_t* running_subject() { return running_subject_.native(); }
-    // 0 down, 1 ready, 2 a call in progress (the title bar's link icon)
+    // 0 down, 1 ready, 2 a network call going out to your radio, 3 your radio transmitting (the title bar's link icon)
     lv_subject_t* link_state_subject() { return link_state_subject_.native(); }
 
     // Status page

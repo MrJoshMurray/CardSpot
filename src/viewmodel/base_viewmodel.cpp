@@ -338,7 +338,7 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
                                                  std::chrono::steady_clock::now() - call.started).count());
         call_time_subject_.set(clock_text(std::max(seconds, 0)).c_str());
         call_tone_subject_.set(static_cast<int32_t>(call.network ? CallTone::Network : CallTone::Rf));
-        link = 2;
+        link = call.network ? 2 : 3;
     } else {
         call_time_subject_.set("");
         std::string where = model::format_mhz(hotspot::active_radio(s).rx_hz);
