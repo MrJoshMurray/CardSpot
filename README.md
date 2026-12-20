@@ -26,7 +26,8 @@ The **Modem** and **Network** lights go green when the hat has answered and the 
 The call panel shows who is talking: their callsign, then their country (or UK nation, or Crown dependency) and its
 flag, worked out from the callsign's prefix, with a portable prefix such as `F/` or `/EA8` taking priority. A caller
 whose ID isn't in `DMRIds.dat` shows as a number, with no country. Below it are the talkgroup, slot or mode, and
-whether the call came from the network or your radio, then the last few calls and pages heard.
+whether the call came from the network or your radio, then the last few calls and pages heard. Network
+transmissions under 2 seconds (kerchunks) are left out: they don't show, wake the screen or go in the list.
 
 The icon next to the title shows which way audio is going:
 

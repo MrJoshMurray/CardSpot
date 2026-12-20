@@ -321,7 +321,7 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
     // The call panel: a call in progress, or what the hotspot is doing.
     int active_slot = -1;   // 0 = P25, 1 and 2 = DMR slots
     for (int slot = 2; slot >= 0; --slot) {
-        if (status.active[slot]) active_slot = slot;
+        if (status.active[slot] && hotspot::call_shown(status.calls[slot])) active_slot = slot;   // not kerchunks
     }
     int link = 0;
     const bool dmr_ready = !s.dmr_enabled || status.net == hotspot::NetState::Connected;
