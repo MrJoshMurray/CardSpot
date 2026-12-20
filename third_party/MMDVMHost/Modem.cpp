@@ -250,6 +250,8 @@ m_txTransparentData(1000U, "Modem TX Transparent"),
 m_sendTransparentDataFrameType(0U),
 m_statusTimer(1000U, 0U, 250U),
 m_inactivityTimer(1000U, 2U),
+m_reopenTimer(1000U, 5U),
+m_reopening(false),
 m_playoutTimer(1000U, 0U, 10U),
 #if defined(USE_DSTAR)
 m_dstarSpace(0U),
@@ -514,6 +516,22 @@ void CModem::clock(unsigned int ms)
 {
 	assert(m_port != nullptr);
 
+#if defined(MMDVM_EMBEDDED)
+	if (m_reopening) {
+		m_reopenTimer.clock(ms);
+		if (!m_reopenTimer.hasExpired())
+			return;
+
+		if (open()) {
+			m_reopening = false;
+		} else {
+			m_reopenTimer.setTimeout(5U);
+			m_reopenTimer.start();
+		}
+		return;
+	}
+#endif
+
 	// Poll the modem status every 250ms
 	m_statusTimer.clock(ms);
 	if (m_statusTimer.hasExpired()) {
@@ -528,16 +546,12 @@ void CModem::clock(unsigned int ms)
 		close();
 
 #if defined(MMDVM_EMBEDDED)
-		// CardSpot: keep trying until the modem is back, but give up at once if the app is stopping
-		extern bool MMDVMHostStopRequested();
-		CThread::sleep(2000U);		// 2s
-		while (!MMDVMHostStopRequested() && !open()) {
-			for (unsigned int i = 0U; i < 20U && !MMDVMHostStopRequested(); i++)
-				CThread::sleep(250U);	// 5s in all
-		}
-
-		if (MMDVMHostStopRequested())
-			return;
+		// CardSpot: retry from later clocks instead of looping here, so the host keeps
+		// its network connections alive and can stop while the modem is away.
+		m_reopening = true;
+		m_reopenTimer.setTimeout(2U);
+		m_reopenTimer.start();
+		return;
 #else
 		CThread::sleep(2000U);		// 2s
 		while (!open())

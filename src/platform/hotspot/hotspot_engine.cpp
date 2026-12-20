@@ -571,7 +571,8 @@ void Engine::apply_json(const std::string& text) {
             status_.mode = mmdvm["mode"].get<std::string>();
             if (status_.mode == "error") {
                 status_.modem = ModemState::Error;
-                status_.problem = "Modem error: see the log";
+                status_.active = {};
+                if (status_.problem != kModemLost) status_.problem = "Modem error: see the log";
             } else if (status_.modem == ModemState::Error && status_.mode == "idle") {
                 status_.modem = ModemState::Ready;
                 status_.problem.clear();
