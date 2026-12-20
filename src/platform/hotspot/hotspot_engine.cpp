@@ -490,6 +490,10 @@ void Engine::apply_app(const std::string& text) {
     }
 }
 
+namespace {
+const char* const kModemLost = "Modem lost: reconnecting, check the hat's USB";
+}
+
 void Engine::apply_log(const std::string& line) {
     // MMDVMHost's lines are "L: YYYY-MM-DD HH:MM:SS.mmm text" with the time in UTC.
     std::string shown = line;
@@ -525,11 +529,15 @@ void Engine::apply_log(const std::string& line) {
         status_.problem = "Modem not answering: check the hat and bridge";
     } else if (contains(body, "No reply from the modem") || contains(body, "serial port") && contains(body, "has closed")
                || contains(body, "Error when reading from the modem")) {
+        // The host thread is busy reopening the modem, so no call-end events will come: clear the calls,
+        // or the last one stays on screen and hides this.
         status_.modem = ModemState::Error;
-        status_.problem = "Modem lost: reconnecting, check the hat's USB";
+        status_.active = {};
+        status_.problem = kModemLost;
     } else if (contains(body, "Cannot open device") || (body.rfind("Cannot ", 0) == 0 && contains(body, "/dev/"))) {
         status_.modem = ModemState::Error;
-        status_.problem = "Can't open the modem: check the port";
+        status_.active = {};
+        if (status_.problem != kModemLost) status_.problem = "Can't open the modem: check the port";
     } else if (contains(body, "Opening DMR Network")) {
         status_.net = NetState::Connecting;
     } else if (contains(body, "Logged into the master successfully")) {
