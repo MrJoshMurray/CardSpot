@@ -20,12 +20,21 @@ You need a valid amateur radio licence to transmit!
 
 - A **Cardputer Zero**, on Wi-Fi or Ethernet.
 - An **MMDVM_HS hat** (simplex or duplex) on an [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE)
-  board, plugged into one of the Cardputer's USB ports. The Cardputer can't transmit or receive on its own. CardSpot
-  has been tested with a duplex MMDVM_HS hat (v2.0) run as a simplex hotspot.
+  board, plugged into one of the Cardputer's USB ports. The Cardputer can't transmit or receive on its own.
 - A **DMR or P25 radio** for voice, and a **pager** if you want to see DAPNET pages arrive.
 - For DMR, a **DMR ID** from [RadioID.net](https://radioid.net) and, on BrandMeister, a *Hotspot Security* password
   set in SelfCare.
 - For POCSAG, a **transmitter registered on DAPNET** under your callsign, and its auth key.
+
+### Tested with
+
+- M5Stack Cardputer Zero
+- ESP32-S3 SuperMini running the [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE) firmware, on an
+  MMDVM_HS hat carrier board
+- BI7JTA duplex MMDVM_HS hat, Ver 2.0 (with OLED), run as a simplex hotspot
+- DMR on 70 cm with BrandMeister, P25 on 2 m, and POCSAG on 439.9875 MHz with DAPNET
+
+Other MMDVM_HS hats should work, but haven't been tried.
 
 The package installs a udev rule so CardSpot can open the bridge (and other MMDVM USB modems) without root.
 
