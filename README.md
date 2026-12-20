@@ -20,7 +20,7 @@ You need a valid amateur radio licence to transmit!
 ## What you need
 
 - A **Cardputer Zero**, on Wi-Fi or Ethernet.
-- An **MMDVM_HS hat** (simplex or duplex) on an [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE)
+- An **MMDVM_HS hat** (simplex or duplex) on an [ESP32-S3-BRIDGE](https://github.com/marrold/ESP32-S3-BRIDGE)
   board, plugged into one of the Cardputer's USB ports. The Cardputer can't transmit or receive on its own.
 - A **DMR or P25 radio** for voice, and a **pager** if you want to see DAPNET pages arrive.
 - For DMR, a **DMR ID** from [RadioID.net](https://radioid.net) and, on BrandMeister, a *Hotspot Security* password
@@ -30,7 +30,7 @@ You need a valid amateur radio licence to transmit!
 ### Tested with
 
 - M5Stack Cardputer Zero
-- ESP32-S3 SuperMini running the [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE) firmware, on an
+- ESP32-S3 SuperMini running the [ESP32-S3-BRIDGE](https://github.com/marrold/ESP32-S3-BRIDGE) firmware, on an
   [mmdvm_hs_hat_bluetooth](https://github.com/marrold/mmdvm_hs_hat_bluetooth) carrier board
 - [BI7JTA duplex MMDVM_HS hat](https://www.bi7jta.org/shop/duplex-mini-hotspot-board-with-ceramic-antenna-84#attr=174,121),
   Ver 2.0 (with OLED), run as a simplex hotspot
