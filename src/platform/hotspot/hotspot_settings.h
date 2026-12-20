@@ -47,6 +47,7 @@ struct Settings {
     std::string dapnet_server{"dapnet.afu.rwth-aachen.de"};
     uint16_t dapnet_port{43434};
     int dim_screen_s{0};                       // dim the backlight after this long with no calls or keys; 0 = never
+    bool normalise_gain{false};                // even out loud and quiet DMR callers (see DMRVoiceLeveller.h)
 };
 
 // Where P25Gateway finds what it needs.
@@ -60,7 +61,8 @@ struct P25Files {
 bool load_settings(const std::string& path, Settings& settings, std::string& error);
 bool save_settings(const std::string& path, const Settings& settings, std::string& error);
 
-// True when the two differ only in app settings (such as Dim screen), so the hotspot need not restart.
+// True when the two differ only in app settings (such as Dim screen or Normalise gain), so the hotspot need
+// not restart.
 bool same_radio_settings(const Settings& a, const Settings& b);
 
 // Empty when the hotspot can start; otherwise a short reason to show the user.

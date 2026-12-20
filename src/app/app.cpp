@@ -423,6 +423,7 @@ int Application::run() {
     paths.gateway_ini = (dir / "P25Gateway.ini").string();
     paths.dapnet_ini = (dir / "DAPNETGateway.ini").string();
     paths.id_file = id_file;
+    paths.log_file = (dir / "hotspot.log").string();
     paths.p25.id_file = id_file;
     {
         const auto audio = assets.resolve("data/P25Audio");
@@ -467,7 +468,8 @@ int Application::run() {
             LOG_WARN("failed to save settings: {}", error);
         }
         wake_screen();
-        // Only app settings changed (Dim screen): no need to drop the network.
+        hotspot::Engine::apply_live_settings(view_model.settings());
+        // Only app settings changed (Dim screen, Normalise gain): no need to drop the network.
         if (engine.started() && hotspot::same_radio_settings(running_settings, view_model.settings())) return false;
         start_hotspot();
         return true;

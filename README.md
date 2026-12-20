@@ -156,6 +156,7 @@ A mode's own rows are hidden while it is off.
 | Network | BrandMeister (2341, UK), TGIF, or Custom. Picking one fills in Server and Port; type any other master in Server. |
 | Password | The master's hotspot password. Shown as stars. |
 | Options | Sent to the master after login. Some masters (FreeDMR, for one) read static talkgroups from it. |
+| Normalise gain | Off or On (experimental): evens out quiet and booming DMR callers from the network. It changes only the gain field in each voice frame, so nothing is decoded or re-encoded, and it remembers each caller's level for their next over. Changing it doesn't restart the hotspot. |
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
 | DMR RX / TX offset | Hat calibration for the DMR frequency, as on Pi-Star. |
 | TX level | Hat transmit level, as on Pi-Star. |
@@ -169,6 +170,26 @@ A mode's own rows are hidden while it is off.
 | P25 TX freq, P25 RX / TX offset | Shown once P25 has its own frequency: its TX frequency (duplex only) and the hat calibration for it, which often differs between bands. |
 | Dim screen | Off, 5 sec, 15 sec, 30 sec or 1 min: dims the backlight after that long with no key presses, calls or pages. A key press or a call brings it back (the key that wakes it does nothing else). Changing only this doesn't restart the hotspot. |
 
+## Normalise gain
+
+DMR callers can be wildly different in loudness, depending on their radio and mic. Normalise gain (in Settings, off by
+default) evens them out. DMR voice is AMBE+2, a vocoder that sends a description of the speech every 20 ms rather than
+the audio itself, and part of that description is a 5-bit gain number: one step of the level it sets is about 6 dB at
+the radio's speaker.
+
+The hotspot already unpacks every frame to correct bit errors (Golay FEC) before transmitting it. CardSpot adds one
+step while each frame is unpacked: it reads the gain number to measure how loud each caller is, then rewrites it to pull
+everyone towards a common level. Loud stations come down by up to 24 dB and quiet ones go up by up to 6 dB. The change
+is eased in over about half a second so you don't hear a jump. It then puts the FEC back and sends the frame on as
+normal.
+
+Nothing is decoded to audio, so there's no vocoder chip, no licence issue and no loss of quality. Any DMR radio plays
+the result normally, the processing load on a Pi is negligible, and it remembers each DMR ID so a repeat caller starts
+at the right level.
+
+It only levels audio from the network to your radio, and very short overs (under a second) can end before the level
+has settled. Each over's measured level and the gain applied are written to `hotspot.log`.
+
 ## Files
 
 Everything lives in `~/.config/cardspot/`:
@@ -181,6 +202,8 @@ Everything lives in `~/.config/cardspot/`:
 - **`P25Hosts.json`**: DVRef's public P25 reflector list (CC BY 4.0). After a failed fetch CardSpot waits six hours, or
   as long as DVRef says; `P25Hosts.json.next` holds the time of the next try (delete it to try sooner).
 - **`P25HostsPrivate.txt`**: your own P25 reflectors, created the first time with a short note at the top.
+- **`hotspot.log`**: every line from the Log page, with the date, so calls can be looked back on. At 1 MB it moves to
+  `hotspot.log.1` and a new one starts.
 
 ## How it works
 

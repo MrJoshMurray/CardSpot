@@ -120,6 +120,7 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
         else if (key == "dapnet_server") s.dapnet_server = value.empty() ? s.dapnet_server : value;
         else if (key == "dapnet_port") s.dapnet_port = static_cast<uint16_t>(to_number(value, s.dapnet_port));
         else if (key == "dim_screen_s") s.dim_screen_s = static_cast<int>(to_number(value, s.dim_screen_s));
+        else if (key == "normalise_gain") s.normalise_gain = value == "1";
     }
     return true;
 }
@@ -157,7 +158,8 @@ std::string settings_text(const Settings& s) {
         << "dapnet_auth_key=" << s.dapnet_auth_key << '\n'
         << "dapnet_server=" << s.dapnet_server << '\n'
         << "dapnet_port=" << s.dapnet_port << '\n'
-        << "dim_screen_s=" << s.dim_screen_s << '\n';
+        << "dim_screen_s=" << s.dim_screen_s << '\n'
+        << "normalise_gain=" << (s.normalise_gain ? 1 : 0) << '\n';
     return out.str();
 }
 } // namespace
@@ -169,6 +171,7 @@ bool save_settings(const std::string& path, const Settings& s, std::string& erro
 bool same_radio_settings(const Settings& a, const Settings& b) {
     Settings copy = b;
     copy.dim_screen_s = a.dim_screen_s;
+    copy.normalise_gain = a.normalise_gain;   // the host reads it live
     return settings_text(a) == settings_text(copy);
 }
 

@@ -106,6 +106,7 @@ public:
         std::string gateway_ini;   // P25Gateway.ini
         std::string dapnet_ini;    // DAPNETGateway.ini
         std::string id_file;       // DMRIds.dat, to show callsigns
+        std::string log_file;      // hotspot.log: every log line is appended (empty = none); kept under 1 MB
         P25Files p25;
     };
 
@@ -116,6 +117,9 @@ public:
     // Stops the hotspot. Returns at once; the control thread waits for MMDVMHost and the gateways to close.
     void stop();
     bool started() const { return started_; }
+
+    // Settings the running host picks up without a restart (Normalise gain). start() applies them too.
+    static void apply_live_settings(const Settings& settings);
 
     // On the UI thread: applies what the host thread reported since the last call.
     void poll();
@@ -129,6 +133,8 @@ public:
 
     static constexpr size_t kMaxHeard = 20;
     static constexpr size_t kMaxLog = 200;
+    void append_log_file(const std::string& line);
+    std::string log_file_;
 
 private:
     struct Message {

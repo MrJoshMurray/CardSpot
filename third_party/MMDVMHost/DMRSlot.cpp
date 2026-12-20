@@ -1087,6 +1087,10 @@ void CDMRSlot::writeEndRF(bool writeEnd)
 
 void CDMRSlot::writeEndNet(bool writeEnd)
 {
+	// CardSpot: remember the caller's level, and log it so the target can be tuned.
+	if (m_netState == RPT_NET_STATE::AUDIO && m_leveller.end())
+		LogMessage("DMR Slot %u, network voice level %.2f, gain %+.1f dB%s", m_slotNo, m_leveller.getLevel(), m_leveller.getOffsetDB(), ::DMRVoiceLevellerEnabled() ? "" : " (Normalise gain off)");
+
 	m_netState = RPT_NET_STATE::IDLE;
 
 	setShortLC(m_slotNo, 0U);
@@ -1229,6 +1233,7 @@ void CDMRSlot::writeNetwork(const CDMRData& dmrData)
 		}
 
 		m_netState = RPT_NET_STATE::AUDIO;
+		m_leveller.start(srcId);	// CardSpot: Normalise gain
 
 		setShortLC(m_slotNo, dstId, flco, ACTIVITY_TYPE::VOICE);
 		std::string src = m_lookup->find(srcId);
@@ -1295,6 +1300,7 @@ void CDMRSlot::writeNetwork(const CDMRData& dmrData)
 			m_netErrs = 0U;
 
 			m_netState = RPT_NET_STATE::AUDIO;
+			m_leveller.start(srcId);	// CardSpot: Normalise gain
 
 			setShortLC(m_slotNo, dstId, m_netLC->getFLCO(), ACTIVITY_TYPE::VOICE);
 			std::string src = m_lookup->find(srcId);
@@ -1485,6 +1491,7 @@ void CDMRSlot::writeNetwork(const CDMRData& dmrData)
 			m_netTalkerId       = TALKER_ID_NONE;
 
 			m_netState = RPT_NET_STATE::AUDIO;
+			m_leveller.start(srcId);	// CardSpot: Normalise gain
 
 			setShortLC(m_slotNo, dstId, m_netLC->getFLCO(), ACTIVITY_TYPE::VOICE);
 	
@@ -1499,8 +1506,10 @@ void CDMRSlot::writeNetwork(const CDMRData& dmrData)
 
 		if (m_netState == RPT_NET_STATE::AUDIO) {
 			unsigned char fid = m_netLC->getFID();
-			if (fid == FID_ETSI || fid == FID_DMRA)
+			if (fid == FID_ETSI || fid == FID_DMRA) {
 				m_netErrs += m_fec.regenerateDMR(data + 2U);
+				m_leveller.process(data + 2U, ::DMRVoiceLevellerEnabled());	// CardSpot: Normalise gain
+			}
 			m_netBits += 141U;
 
 			data[0U] = TAG_DATA;
@@ -1540,8 +1549,10 @@ void CDMRSlot::writeNetwork(const CDMRData& dmrData)
 			return;
 
 		unsigned char fid = m_netLC->getFID();
-		if (fid == FID_ETSI || fid == FID_DMRA)
+		if (fid == FID_ETSI || fid == FID_DMRA) {
 			m_netErrs += m_fec.regenerateDMR(data + 2U);
+			m_leveller.process(data + 2U, ::DMRVoiceLevellerEnabled());	// CardSpot: Normalise gain
+		}
 		m_netBits += 141U;
 
 		// Get the LCSS from the EMB
