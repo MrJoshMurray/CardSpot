@@ -37,6 +37,9 @@ You need a valid amateur radio licence to transmit!
 
 Other MMDVM_HS hats should work, but haven't been tried.
 
+A 3D-printable case for this stack, which clips onto the back of the Cardputer Zero with two LEGO Technic pins, is in
+[CardSpot-Case](https://github.com/MrJoshMurray/CardSpot-Case).
+
 The package installs a udev rule so CardSpot can open the bridge (and other MMDVM USB modems) without root.
 
 ## Install
