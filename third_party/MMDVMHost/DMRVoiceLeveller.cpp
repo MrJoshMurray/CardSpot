@@ -39,10 +39,11 @@ const float DG[32] = {-2.0F, -0.67F, 0.297941F, 0.663728F, 1.036829F, 1.438136F,
 // Tuning, all in gamma units (1.0 = 6.02 dB). The speech level is the mean
 // gamma of frames above SPEECH_FLOOR, which tracks how loud a caller sounds to
 // within about 1.5 dB across different voices.
-const float TARGET_LEVEL  = 8.0F;    // speech level to aim for
+const float TARGET_LEVEL  = 6.5F;    // speech level to aim for: about the middle of real
+                                     // BrandMeister callers (most sit at 5.2 to 6.5)
 const float STRENGTH      = 1.2F;    // the encoder's gamma rises a little slower than the
                                      // audio does (about 7.2 dB per unit), so correct a bit more
-const float MAX_BOOST     = 2.0F;    // +12 dB at most for quiet callers
+const float MAX_BOOST     = 1.5F;    // +9 dB at most for quiet callers
 const float MAX_CUT       = 3.0F;    // -18 dB at most for loud callers
 const float PEAK_CEILING  = 11.0F;   // a boost never takes a frame above this (about where clean,
                                      // loud speech peaks), so boosted callers don't clip in the radio
