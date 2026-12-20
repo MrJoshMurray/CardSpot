@@ -335,6 +335,8 @@ private:
 	unsigned int               m_sendTransparentDataFrameType;
 	CTimer                     m_statusTimer;
 	CTimer                     m_inactivityTimer;
+	CTimer                     m_reopenTimer;     // CardSpot: retries open() without blocking the host
+	bool                       m_reopening;
 	CTimer                     m_playoutTimer;
 #if defined(USE_DSTAR)
 	unsigned int               m_dstarSpace;

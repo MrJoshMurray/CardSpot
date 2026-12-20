@@ -415,7 +415,8 @@ int CUARTController::setNonblock(bool nonblock)
 int CUARTController::read(unsigned char* buffer, unsigned int length)
 {
 	assert(buffer != nullptr);
-	assert(m_fd != -1);
+	if (m_fd == -1)		// CardSpot: hung up, so wait quietly for the modem's inactivity timer to reopen it
+		return 0;
 
 	if (length == 0U)
 		return 0;
@@ -446,10 +447,25 @@ int CUARTController::read(unsigned char* buffer, unsigned int length)
 		if (n > 0) {
 			ssize_t len = ::read(m_fd, buffer + offset, length - offset);
 			if (len < 0) {
+				if (errno == EIO) {
+					// CardSpot: the USB modem has gone away
+					LogError("The modem's serial port %s has closed (errno=%d)", m_device.c_str(), errno);
+					close();
+					return -1;
+				}
+
 				if (errno != EAGAIN) {
 					LogError("Error from read(), errno=%d", errno);
 					return -1;
 				}
+			}
+
+			if (len == 0) {
+				// CardSpot: readable but no data means the port has hung up (the modem was unplugged or reset).
+				// Close it, so the next reads wait quietly instead of spinning on the dead handle.
+				LogError("The modem's serial port %s has closed", m_device.c_str());
+				close();
+				return -1;
 			}
 
 			if (len > 0)
@@ -483,7 +499,8 @@ bool CUARTController::canWrite(){
 int CUARTController::write(const unsigned char* buffer, unsigned int length)
 {
 	assert(buffer != nullptr);
-	assert(m_fd != -1);
+	if (m_fd == -1)		// CardSpot: closed while the modem is being reopened
+		return -1;
 
 	if (length == 0U)
 		return 0;
@@ -509,7 +526,8 @@ int CUARTController::write(const unsigned char* buffer, unsigned int length)
 
 void CUARTController::close()
 {
-	assert(m_fd != -1);
+	if (m_fd == -1)		// CardSpot: already closed (a failed reopen)
+		return;
 
 	::close(m_fd);
 	m_fd = -1;
