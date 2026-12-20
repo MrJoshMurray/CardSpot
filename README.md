@@ -184,7 +184,7 @@ Everything lives in `~/.config/cardspot/`:
 
 ## How it works
 
-`third_party/MMDVMHost` is MMDVMHost at upstream commit `deb5efe`, with Matthew's direct master login added.
+`third_party/MMDVMHost` is MMDVMHost at upstream commit `deb5efe`, with Marrold's direct master login added.
 `third_party/P25Gateway` is P25Gateway at `0e549af`. The app builds each as a library and runs it on its own thread;
 their log lines and JSON events come straight back into the app instead of going to an MQTT broker. Every class in
 P25Gateway gets a `p25gw_` prefix at compile time, so its `CConf`, `CLog` and so on cannot clash with MMDVMHost's.
@@ -239,7 +239,7 @@ GPL-2.0-or-later, because MMDVMHost is GPL (see `LICENSE`). The app's frame (scr
 M5Stack's CardputerZero template, which is MIT (`LICENSE-TEMPLATE-MIT`).
 
 MMDVMHost, P25Gateway and DAPNETGateway are by Jonathan Naylor G4KLX and others. The direct master login
-(`DMRDirectNetwork`) is Matthew's. The P25 voice prompts are from P25Clients.
+(`DMRDirectNetwork`) is Marrold's. The P25 voice prompts are from P25Clients.
 
 The flags are from [flag-icons](https://github.com/lipis/flag-icons) (MIT, `assets/images/flags/LICENSE.txt`). The
 caller's country comes from their callsign prefix (`tools/flags/prefixes.py`; run `tools/flags/gen.py` after editing).
