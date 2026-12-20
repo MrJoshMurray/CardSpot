@@ -252,6 +252,7 @@ m_statusTimer(1000U, 0U, 250U),
 m_inactivityTimer(1000U, 2U),
 m_reopenTimer(1000U, 5U),
 m_reopening(false),
+m_stallTimer(1000U, 10U),
 m_playoutTimer(1000U, 0U, 10U),
 #if defined(USE_DSTAR)
 m_dstarSpace(0U),
@@ -558,6 +559,35 @@ void CModem::clock(unsigned int ms)
 			CThread::sleep(5000U);	// 5s
 #endif
 	}
+
+#if defined(MMDVM_EMBEDDED)
+	// CardSpot: the modem can keep answering status polls while it no longer takes
+	// voice frames (seen on 20-Dec-2026 when a DMR call arrived during a POCSAG burst:
+	// the ADF7021 stayed set up for 1200 baud POCSAG, so DMR drained at an eighth of
+	// the rate it arrived and never caught up). If a voice TX queue stays full for
+	// 10 s, reset the modem the same way as when it stops replying.
+	if (isTXStalled()) {
+		if (!m_stallTimer.isRunning())
+			m_stallTimer.start();
+
+		m_stallTimer.clock(ms);
+		if (m_stallTimer.hasExpired()) {
+			LogError("The modem has not taken any TX data for 10 seconds, resetting it");
+			m_stallTimer.stop();
+			clearTXQueues();
+			m_error = true;
+			m_inactivityTimer.stop();
+			close();
+
+			m_reopening = true;
+			m_reopenTimer.setTimeout(1U);
+			m_reopenTimer.start();
+			return;
+		}
+	} else {
+		m_stallTimer.stop();
+	}
+#endif
 
 	RESP_TYPE_MMDVM type = getResponse();
 
@@ -1984,6 +2014,52 @@ bool CModem::writeQSOInfo(const unsigned char* data, unsigned int length)
 bool CModem::hasTX() const
 {
 	return m_tx;
+}
+
+#if defined(USE_POCSAG)
+bool CModem::isPOCSAGBusy() const
+{
+	return m_tx || !m_txPOCSAGData.isEmpty();
+}
+#endif
+
+bool CModem::isTXStalled() const
+{
+#if defined(USE_DMR)
+	if (!hasDMRSpace1() || !hasDMRSpace2())
+		return true;
+#endif
+#if defined(USE_P25)
+	if (!hasP25Space())
+		return true;
+#endif
+	return false;
+}
+
+void CModem::clearTXQueues()
+{
+#if defined(USE_DMR)
+	m_txDMRData1.clear();
+	m_txDMRData2.clear();
+#endif
+#if defined(USE_DSTAR)
+	m_txDStarData.clear();
+#endif
+#if defined(USE_YSF)
+	m_txYSFData.clear();
+#endif
+#if defined(USE_P25)
+	m_txP25Data.clear();
+#endif
+#if defined(USE_NXDN)
+	m_txNXDNData.clear();
+#endif
+#if defined(USE_POCSAG)
+	m_txPOCSAGData.clear();
+#endif
+#if defined(USE_FM)
+	m_txFMData.clear();
+#endif
 }
 
 bool CModem::hasCD() const

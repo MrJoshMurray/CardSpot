@@ -133,6 +133,11 @@ public:
 	bool hasTX() const;
 	bool hasCD() const;
 
+#if defined(USE_POCSAG)
+	// CardSpot: true while POCSAG data is still queued for, or being sent by, the modem
+	bool isPOCSAGBusy() const;
+#endif
+
 	bool hasLockout() const;
 	bool hasError() const;
 
@@ -337,6 +342,9 @@ private:
 	CTimer                     m_inactivityTimer;
 	CTimer                     m_reopenTimer;     // CardSpot: retries open() without blocking the host
 	bool                       m_reopening;
+	CTimer                     m_stallTimer;      // CardSpot: TX queue full with no let-up, so the modem is wedged
+	void                       clearTXQueues();
+	bool                       isTXStalled() const;
 	CTimer                     m_playoutTimer;
 #if defined(USE_DSTAR)
 	unsigned int               m_dstarSpace;

@@ -849,6 +849,7 @@ int CMMDVMHost::run()
 
 #if defined(USE_POCSAG)
 	CTimer pocsagTimer(1000U, 30U);
+	CTimer pocsagDrainTimer(1000U, 60U);	// CardSpot: longest wait for a POCSAG burst to finish
 
 	if (m_pocsagEnabled) {
 		unsigned int frequency = m_conf.getPOCSAGFrequency();
@@ -1076,8 +1077,29 @@ int CMMDVMHost::run()
 			transparentSocket->write(data, len, transparentAddress, transparentAddrLen);
 
 		if (!m_fixedMode && !m_conf.getDMRTrunkingEnabled()) {
-			if (m_modeTimer.isRunning() && m_modeTimer.hasExpired())
+			if (m_modeTimer.isRunning() && m_modeTimer.hasExpired()) {
+#if defined(USE_POCSAG)
+				// CardSpot: the mode hang runs from when pages are handed to the modem, not
+				// from when they finish going out, so a long DAPNET burst can still be on air
+				// when it expires. Switching to DMR then leaves the modem's radio set up for
+				// POCSAG and DMR stops draining. Stay in POCSAG until the modem has finished
+				// (capped, in case the modem never reports the end of its transmission).
+				bool pocsagBusy = false;
+				if (m_mode == MODE_POCSAG && m_modem->isPOCSAGBusy()) {
+					if (!pocsagDrainTimer.isRunning())
+						pocsagDrainTimer.start();
+					pocsagBusy = !pocsagDrainTimer.hasExpired();
+					if (!pocsagBusy)
+						LogWarning("POCSAG transmission still not finished after %u seconds, leaving POCSAG mode", pocsagDrainTimer.getTimeout());
+				}
+				if (!pocsagBusy) {
+					pocsagDrainTimer.stop();
+					setMode(MODE_IDLE);
+				}
+#else
 				setMode(MODE_IDLE);
+#endif
+			}
 		}
 
 #if defined(USE_DSTAR)
@@ -1291,6 +1313,9 @@ int CMMDVMHost::run()
 
 		if (!m_fixedMode)
 			m_modeTimer.clock(ms);
+#if defined(USE_POCSAG)
+		pocsagDrainTimer.clock(ms);
+#endif
 
 		if (m_reload) {
 #if defined(USE_DMR) || defined(USE_P25)
