@@ -21,6 +21,7 @@
 #include <cstring>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 
 // In MMDVM-Host.cpp (built with MMDVM_EMBEDDED). VERSION is defined by its Version.h.
 extern const char* VERSION;
@@ -125,6 +126,7 @@ void Engine::apply_live_settings(const Settings& settings) {
 
 void Engine::start(const Settings& settings, const Paths& paths) {
     apply_live_settings(settings);
+    log_file_ = demo_ ? std::string() : paths.log_file;
     const std::string why = validate(settings);
     const std::string key = why.empty() ? dapnet_key(settings, paths.dapnet_ini) : std::string();
     const bool keep_dapnet = !demo_ && !key.empty() && key == ui_dapnet_key_;
@@ -500,7 +502,18 @@ namespace {
 const char* const kModemLost = "Modem lost: reconnecting, check the hat's USB";
 }
 
+void Engine::append_log_file(const std::string& line) {
+    if (log_file_.empty()) return;
+    std::error_code ec;
+    if (std::filesystem::file_size(log_file_, ec) > 1024U * 1024U && !ec) {
+        std::filesystem::rename(log_file_, log_file_ + ".1", ec);   // keep one old file
+    }
+    std::ofstream out(log_file_, std::ios::app);
+    if (out) out << line << '\n';
+}
+
 void Engine::apply_log(const std::string& line) {
+    append_log_file(line);
     // MMDVMHost's lines are "L: YYYY-MM-DD HH:MM:SS.mmm text" with the time in UTC.
     std::string shown = line;
     std::string body = line;
@@ -658,6 +671,7 @@ void Engine::apply_json(const std::string& text) {
 
 void Engine::apply_gateway_log(const std::string& gateway, const std::string& line) {
     // The gateways' lines look like MMDVMHost's; they go in the same log, marked with the gateway's name.
+    append_log_file(gateway + " " + line);
     std::string shown = line;
     std::string body = line;
     if (line.size() > 27 && line[1] == ':') {

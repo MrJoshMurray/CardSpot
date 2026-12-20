@@ -423,6 +423,7 @@ int Application::run() {
     paths.gateway_ini = (dir / "P25Gateway.ini").string();
     paths.dapnet_ini = (dir / "DAPNETGateway.ini").string();
     paths.id_file = id_file;
+    paths.log_file = (dir / "hotspot.log").string();
     paths.p25.id_file = id_file;
     {
         const auto audio = assets.resolve("data/P25Audio");

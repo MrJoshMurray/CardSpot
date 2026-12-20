@@ -182,6 +182,8 @@ Everything lives in `~/.config/cardspot/`:
 - **`P25Hosts.json`**: DVRef's public P25 reflector list (CC BY 4.0). After a failed fetch CardSpot waits six hours, or
   as long as DVRef says; `P25Hosts.json.next` holds the time of the next try (delete it to try sooner).
 - **`P25HostsPrivate.txt`**: your own P25 reflectors, created the first time with a short note at the top.
+- **`hotspot.log`**: every line from the Log page, with the date, so calls can be looked back on. At 1 MB it moves to
+  `hotspot.log.1` and a new one starts.
 
 ## How it works
 
