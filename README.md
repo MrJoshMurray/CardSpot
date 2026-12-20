@@ -31,8 +31,9 @@ You need a valid amateur radio licence to transmit!
 
 - M5Stack Cardputer Zero
 - ESP32-S3 SuperMini running the [ESP32-S3-BRIDGE](https://github.com/MrJoshMurray/ESP32-S3-BRIDGE) firmware, on an
-  MMDVM_HS hat carrier board
-- BI7JTA duplex MMDVM_HS hat, Ver 2.0 (with OLED), run as a simplex hotspot
+  [mmdvm_hs_hat_bluetooth](https://github.com/marrold/mmdvm_hs_hat_bluetooth) carrier board
+- [BI7JTA duplex MMDVM_HS hat](https://www.bi7jta.org/shop/duplex-mini-hotspot-board-with-ceramic-antenna-84#attr=174,121),
+  Ver 2.0 (with OLED), run as a simplex hotspot
 - DMR on 70 cm with BrandMeister, P25 on 2 m, and POCSAG on 439.9875 MHz with DAPNET
 
 Other MMDVM_HS hats should work, but haven't been tried.
