@@ -18,7 +18,7 @@ constexpr const char* kTitles[SettingsForm::RowCount] = {
     "Callsign", "DMR ID", "ESSID", "DMR freq", "DMR TX freq", "Mode", "Colour code", "Network",
     "Server", "Port", "Password", "Options", "Modem", "DMR RX offset", "DMR TX offset", "TX level",
     "DMR", "P25", "P25 NAC", "P25 talkgroup", "POCSAG", "POCSAG freq", "DAPNET key",
-    "P25 RX freq", "P25 TX freq", "P25 RX offset", "P25 TX offset",
+    "P25 RX freq", "P25 TX freq", "P25 RX offset", "P25 TX offset", "Dim screen",
 };
 
 constexpr unsigned int kMinHz = 100000000U;    // 100 MHz
@@ -145,7 +145,7 @@ std::vector<int> SettingsForm::rows() const {
         list.push_back(PocsagFrequency);
         list.push_back(DapnetKey);
     }
-    for (int row : {Modem, TxLevel}) list.push_back(row);
+    for (int row : {Modem, TxLevel, DimScreen}) list.push_back(row);
     return list;
 }
 
@@ -280,6 +280,9 @@ bool SettingsForm::adjust(int direction) {
             break;
         case PocsagEnabled:
             s.pocsag_enabled = !s.pocsag_enabled;
+            break;
+        case DimScreen:
+            s.dim_screen_s = s.dim_screen_s ? 0 : 60;
             break;
         case PocsagFrequency: {
             const long long hz = static_cast<long long>(s.pocsag_frequency_hz) + direction * static_cast<long long>(kFrequencyStepHz);
@@ -625,6 +628,7 @@ std::string SettingsForm::value(int row) const {
             return text;
         }
         case PocsagEnabled: return s.pocsag_enabled ? "On" : "Off";
+        case DimScreen: return s.dim_screen_s ? "1 min" : "Off";
         case PocsagFrequency: return format_mhz(s.pocsag_frequency_hz);
         case DapnetKey: return s.dapnet_auth_key.empty() ? "not set" : "******";
         case P25RxFrequency: return hotspot::p25_own_frequency(s) ? format_mhz(s.p25_rx_frequency_hz) : "Same as DMR freq";

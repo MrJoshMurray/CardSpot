@@ -18,10 +18,13 @@
 #include "logger.h"
 #include "screen_manager.h"
 #include "screenshot_service.h"
+#include "backlight.h"
 #include "theme.h"
 #include "toast.h"
 
 #include <algorithm>
+#include <atomic>
+#include <csignal>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -107,17 +110,23 @@ void persist_dark_mode_observer(lv_observer_t* observer, lv_subject_t* subject) 
     }
 }
 
+// SIGTERM, SIGINT or SIGHUP (the launcher closing the app, Ctrl-C): leave the loop and tidy up, so the hotspot
+// stops cleanly and a dimmed backlight is put back.
+std::atomic<bool> g_stop_signal{false};
+void on_stop_signal(int) { g_stop_signal = true; }
+
 bool printable(uint32_t key) {
     return key >= 32 && key < 127;
 }
 
 class ShortcutController {
 public:
-    ShortcutController(viewmodel::BaseViewModel& view_model, AssetManager& assets, std::function<void()> on_settings_saved,
-                       std::function<void()> on_swap_mode)
+    ShortcutController(viewmodel::BaseViewModel& view_model, AssetManager& assets, std::function<bool()> on_settings_saved,
+                       std::function<void()> on_swap_mode, std::function<bool()> on_key)
         : view_model_(view_model),
           on_settings_saved_(std::move(on_settings_saved)),
           on_swap_mode_(std::move(on_swap_mode)),
+          on_key_(std::move(on_key)),
           toast_(std::make_unique<view::widgets::Toast>(lv_layer_top(), view_model, assets)),
           help_popup_(std::make_unique<view::widgets::HelpPopup>(lv_layer_top(), view_model, assets)),
           greetz_(std::make_unique<view::widgets::Greetz>(lv_layer_top())) {
@@ -172,8 +181,8 @@ private:
             view_model_.settings_begin_edit();
         } else if (key == LV_KEY_ESC) {
             if (view_model_.close_settings()) {
-                on_settings_saved_();
-                toast_->show("Saved: restarting the hotspot", view::widgets::ToastTone::Success, 2200);
+                const bool restarted = on_settings_saved_();
+                toast_->show(restarted ? "Saved: restarting the hotspot" : "Saved", view::widgets::ToastTone::Success, 2200);
             }
         } else if (key == 'u' || key == 'U') {
             view_model_.set_dark_mode(true);
@@ -184,6 +193,8 @@ private:
     }
 
     bool handle_key(uint32_t key, bool long_pressed) {
+        // Any key counts as activity; a key that wakes a dimmed screen does nothing else.
+        if (on_key_ && on_key_()) return true;
         if (key == platform::kKeyPrintScreen) {
             if (!long_pressed) {
                 const auto result = platform::screenshot::capture_active_screen();
@@ -294,8 +305,9 @@ private:
     }
 
     viewmodel::BaseViewModel& view_model_;
-    std::function<void()> on_settings_saved_;
+    std::function<bool()> on_settings_saved_;   // returns true if the hotspot restarted
     std::function<void()> on_swap_mode_;   // M: DMR <-> P25
+    std::function<bool()> on_key_;         // returns true if the key only woke the screen
     std::unique_ptr<view::widgets::Toast> toast_;
     std::unique_ptr<view::widgets::HelpPopup> help_popup_;
     std::unique_ptr<view::widgets::Greetz> greetz_;
@@ -431,7 +443,21 @@ int Application::run() {
         paths.p25.private_hosts = private_hosts.string();
         view_model.set_p25_host_files(paths.p25.hosts_json, paths.p25.private_hosts);
     }
-    auto start_hotspot = [&] { engine.start(view_model.settings(), paths); };
+    hotspot::Settings running_settings;   // what the hotspot was last started with
+    auto start_hotspot = [&] {
+        running_settings = view_model.settings();
+        engine.start(running_settings, paths);
+    };
+
+    // Dim screen: the backlight dims after a while with no keys and no calls or pages, and comes back on either.
+    platform::Backlight backlight;
+    auto last_activity = std::chrono::steady_clock::now();
+    auto wake_screen = [&] {
+        last_activity = std::chrono::steady_clock::now();
+        if (!backlight.dimmed()) return false;
+        backlight.wake();
+        return true;
+    };
 
     ScreenManager screen_manager(view_model, assets);
     screen_manager.start();
@@ -440,7 +466,11 @@ int Application::run() {
         if (!hotspot::save_settings(settings_path, view_model.settings(), error)) {
             LOG_WARN("failed to save settings: {}", error);
         }
+        wake_screen();
+        // Only app settings changed (Dim screen): no need to drop the network.
+        if (engine.started() && hotspot::same_radio_settings(running_settings, view_model.settings())) return false;
         start_hotspot();
+        return true;
     }, [&] {
         // M: swap DMR and P25, each on its own frequency, and restart the hotspot if it is running.
         auto settings = view_model.settings();
@@ -458,7 +488,7 @@ int Application::run() {
             shortcuts.show(mode + " on " + model::format_mhz(hotspot::active_radio(settings).rx_hz),
                                 view::widgets::ToastTone::Success, 2200);
         }
-    });
+    }, wake_screen);
 
     DarkModePersistence dark_mode_persistence{app_config_path, view_model.is_dark_mode(), config};
     auto* dark_mode_observer = lv_subject_add_observer(view_model.dark_mode_subject(),
@@ -490,6 +520,7 @@ int Application::run() {
     }
 
     uint64_t shown_revision = ~0ULL;
+    std::chrono::system_clock::time_point last_heard{};
     auto last_refresh = std::chrono::steady_clock::now();
     // CARDSPOT_SNAPSHOT=<seconds>: save a screenshot after that long and quit (for the README's pictures).
     const char* snapshot_env = std::getenv("CARDSPOT_SNAPSHOT");
@@ -499,7 +530,10 @@ int Application::run() {
 
     LOG_INFO("LVGL app started at {}x{}", lv_display_get_horizontal_resolution(display),
              lv_display_get_vertical_resolution(display));
-    while (running
+    std::signal(SIGTERM, on_stop_signal);
+    std::signal(SIGINT, on_stop_signal);
+    std::signal(SIGHUP, on_stop_signal);
+    while (running && !g_stop_signal
 #if USE_DESKTOP
            && simulator_frame.process_events()
 #endif
@@ -519,6 +553,22 @@ int Application::run() {
         }
 
         const auto now = std::chrono::steady_clock::now();
+        {
+            // A call in progress, or a new call or page in the list, wakes the screen and keeps it awake.
+            const auto& status = engine.status();
+            const bool in_call = status.active[0] || status.active[1] || status.active[2];
+            const auto newest = status.heard.empty() ? std::chrono::system_clock::time_point{} : status.heard.front().ended;
+            if (in_call || newest != last_heard) {
+                last_heard = newest;
+                wake_screen();
+            }
+            const int dim_after = view_model.settings().dim_screen_s;
+            if (dim_after > 0 && !backlight.dimmed() && now - last_activity >= std::chrono::seconds(dim_after)) {
+                backlight.dim();
+            } else if (dim_after == 0 && backlight.dimmed()) {
+                backlight.wake();
+            }
+        }
         if (engine.status().revision != shown_revision || now - last_refresh >= std::chrono::seconds(1)) {
             view_model.update_status(engine.status(), engine.started());
             shown_revision = engine.status().revision;
