@@ -503,6 +503,12 @@ void Engine::apply_log(const std::string& line) {
 
     const char level = line.empty() ? ' ' : line[0];
 
+    // Keep the modem's warnings and errors in the journal, so a dropout can be traced afterwards.
+    if (level == 'W' || level == 'E' || level == 'F') {
+        std::fprintf(stdout, "MMDVM %s\n", line.c_str());
+        std::fflush(stdout);
+    }
+
     if (contains(body, "MMDVM protocol version: ")) {
         if (contains(body, "unsupported")) {
             status_.modem = ModemState::Error;
@@ -517,6 +523,10 @@ void Engine::apply_log(const std::string& line) {
     } else if (contains(body, "Unable to read the firmware version")) {
         status_.modem = ModemState::Error;
         status_.problem = "Modem not answering: check the hat and bridge";
+    } else if (contains(body, "No reply from the modem") || contains(body, "serial port") && contains(body, "has closed")
+               || contains(body, "Error when reading from the modem")) {
+        status_.modem = ModemState::Error;
+        status_.problem = "Modem lost: reconnecting, check the hat's USB";
     } else if (contains(body, "Cannot open device") || (body.rfind("Cannot ", 0) == 0 && contains(body, "/dev/"))) {
         status_.modem = ModemState::Error;
         status_.problem = "Can't open the modem: check the port";

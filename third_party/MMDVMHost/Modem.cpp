@@ -452,9 +452,7 @@ bool CModem::open()
 
 	ret = readVersion();
 	if (!ret) {
-		m_port->close();
-		delete m_port;
-		m_port = nullptr;
+		m_port->close();	// CardSpot: keep the port so open() can be retried
 		return false;
 	} else {
 		/* Stopping the inactivity timer here when a firmware version has been
@@ -464,17 +462,13 @@ bool CModem::open()
 
 	ret = setFrequency();
 	if (!ret) {
-		m_port->close();
-		delete m_port;
-		m_port = nullptr;
+		m_port->close();	// CardSpot: keep the port so open() can be retried
 		return false;
 	}
 
 	ret = writeConfig();
 	if (!ret) {
-		m_port->close();
-		delete m_port;
-		m_port = nullptr;
+		m_port->close();	// CardSpot: keep the port so open() can be retried
 		return false;
 	}
 
@@ -482,34 +476,26 @@ bool CModem::open()
 	if (m_fmEnabled) {
 		ret = setFMCallsignParams();
 		if (!ret) {
-			m_port->close();
-			delete m_port;
-			m_port = nullptr;
+			m_port->close();	// CardSpot: keep the port so open() can be retried
 			return false;
 		}
 
 		ret = setFMAckParams();
 		if (!ret) {
-			m_port->close();
-			delete m_port;
-			m_port = nullptr;
+			m_port->close();	// CardSpot: keep the port so open() can be retried
 			return false;
 		}
 
 		ret = setFMMiscParams();
 		if (!ret) {
-			m_port->close();
-			delete m_port;
-			m_port = nullptr;
+			m_port->close();	// CardSpot: keep the port so open() can be retried
 			return false;
 		}
 
 		if (m_fmExtEnable) {
 			ret = setFMExtParams();
 			if (!ret) {
-				m_port->close();
-				delete m_port;
-				m_port = nullptr;
+				m_port->close();	// CardSpot: keep the port so open() can be retried
 				return false;
 			}
 		}
@@ -541,9 +527,22 @@ void CModem::clock(unsigned int ms)
 		m_error = true;
 		close();
 
+#if defined(MMDVM_EMBEDDED)
+		// CardSpot: keep trying until the modem is back, but give up at once if the app is stopping
+		extern bool MMDVMHostStopRequested();
+		CThread::sleep(2000U);		// 2s
+		while (!MMDVMHostStopRequested() && !open()) {
+			for (unsigned int i = 0U; i < 20U && !MMDVMHostStopRequested(); i++)
+				CThread::sleep(250U);	// 5s in all
+		}
+
+		if (MMDVMHostStopRequested())
+			return;
+#else
 		CThread::sleep(2000U);		// 2s
 		while (!open())
 			CThread::sleep(5000U);	// 5s
+#endif
 	}
 
 	RESP_TYPE_MMDVM type = getResponse();
