@@ -14,7 +14,8 @@ The hotspot runs while the app is open and stops when you exit.
 You need a valid amateur radio licence to transmit!
 
 ![Status](screenshot/cardspot-status.png) ![Settings](screenshot/cardspot-settings.png)
-![Info](screenshot/cardspot-info.png) ![Status, light theme](screenshot/cardspot-status-light.png)
+![Log](screenshot/cardspot-log.png) ![Info](screenshot/cardspot-info.png)
+![Status, light theme](screenshot/cardspot-status-light.png) ![Settings, light theme](screenshot/cardspot-settings-light.png)
 
 ## What you need
 

@@ -25,11 +25,11 @@
     ],
     "screenshots": [
       "screenshot/cardspot-status.png",
-      "screenshot/cardspot-settings.png",
+      "screenshot/cardspot-log.png",
       "screenshot/cardspot-info.png",
+      "screenshot/cardspot-settings.png",
       "screenshot/cardspot-status-light.png",
-      "screenshot/cardspot-settings-light.png",
-      "screenshot/cardspot-info-light.png"
+      "screenshot/cardspot-settings-light.png"
     ],
     "icon": "assets/images/cardspot.png",
     "license": "GPL-2.0-or-later",
