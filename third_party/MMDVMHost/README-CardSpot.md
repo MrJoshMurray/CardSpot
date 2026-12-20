@@ -18,6 +18,8 @@ untouched import.
 | `DMRNetwork.h` | Virtual methods and protected members so `CDMRDirectNetwork` can extend it (Marrold's change). |
 | `DMRDirectNetwork.cpp` | Logs in as soon as the network opens, instead of after the first 10 s retry interval. |
 | `GitVersion.h` | Added: the upstream commit, which the Makefile would normally generate. |
+| `DMRVoiceLeveller.h/.cpp` | Added: Normalise gain. Re-picks the AMBE+2 gain index of each network voice frame so callers come out at a similar level, then re-applies the FEC. |
+| `DMRSlot.h/.cpp` | Runs each network voice burst through the leveller after `regenerateDMR()`, and logs each caller's level and gain at the end of an over. |
 
 `../compat/mbedtls/sha256.h` stands in for the one mbedTLS call `DMRDirectNetwork.cpp` makes.
 

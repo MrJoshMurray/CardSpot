@@ -27,6 +27,7 @@
 #include "StopWatch.h"
 #include "DMRLookup.h"
 #include "AMBEFEC.h"
+#include "DMRVoiceLeveller.h"	// CardSpot
 #include "DMRSlot.h"
 #include "DMRData.h"
 #include "DMREMB.h"
@@ -103,6 +104,7 @@ private:
 	unsigned int               m_netFrames;
 	unsigned int               m_netLost;
 	CAMBEFEC                   m_fec;
+	CDMRVoiceLeveller          m_leveller;	// CardSpot: Normalise gain
 	unsigned int               m_rfBits;
 	unsigned int               m_netBits;
 	unsigned int               m_rfErrs;

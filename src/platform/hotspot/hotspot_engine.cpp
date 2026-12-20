@@ -9,6 +9,7 @@
 #include "dvref_hosts.h"
 
 #include "DMRDirectNetwork.h"
+#include "DMRVoiceLeveller.h"
 #include "Log.h"
 #include "MMDVM-Host.h"
 #include "MQTTConnection.h"
@@ -118,7 +119,12 @@ void Engine::post(const char* topic, const std::string& text) {
     }
 }
 
+void Engine::apply_live_settings(const Settings& settings) {
+    ::DMRVoiceLevellerSetEnabled(settings.normalise_gain);
+}
+
 void Engine::start(const Settings& settings, const Paths& paths) {
+    apply_live_settings(settings);
     const std::string why = validate(settings);
     const std::string key = why.empty() ? dapnet_key(settings, paths.dapnet_ini) : std::string();
     const bool keep_dapnet = !demo_ && !key.empty() && key == ui_dapnet_key_;

@@ -156,6 +156,7 @@ A mode's own rows are hidden while it is off.
 | Network | BrandMeister (2341, UK), TGIF, or Custom. Picking one fills in Server and Port; type any other master in Server. |
 | Password | The master's hotspot password. Shown as stars. |
 | Options | Sent to the master after login. Some masters (FreeDMR, for one) read static talkgroups from it. |
+| Normalise gain | Off or On (experimental): evens out quiet and booming DMR callers from the network. It changes only the gain field in each voice frame, so nothing is decoded or re-encoded, and it remembers each caller's level for their next over. Changing it doesn't restart the hotspot. |
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
 | DMR RX / TX offset | Hat calibration for the DMR frequency, as on Pi-Star. |
 | TX level | Hat transmit level, as on Pi-Star. |

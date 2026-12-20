@@ -117,6 +117,9 @@ public:
     void stop();
     bool started() const { return started_; }
 
+    // Settings the running host picks up without a restart (Normalise gain). start() applies them too.
+    static void apply_live_settings(const Settings& settings);
+
     // On the UI thread: applies what the host thread reported since the last call.
     void poll();
     const Status& status() const { return status_; }

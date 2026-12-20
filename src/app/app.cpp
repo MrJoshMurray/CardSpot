@@ -467,7 +467,8 @@ int Application::run() {
             LOG_WARN("failed to save settings: {}", error);
         }
         wake_screen();
-        // Only app settings changed (Dim screen): no need to drop the network.
+        hotspot::Engine::apply_live_settings(view_model.settings());
+        // Only app settings changed (Dim screen, Normalise gain): no need to drop the network.
         if (engine.started() && hotspot::same_radio_settings(running_settings, view_model.settings())) return false;
         start_hotspot();
         return true;

@@ -19,6 +19,7 @@ constexpr const char* kTitles[SettingsForm::RowCount] = {
     "Server", "Port", "Password", "Options", "Modem", "DMR RX offset", "DMR TX offset", "TX level",
     "DMR", "P25", "P25 NAC", "P25 talkgroup", "POCSAG", "POCSAG freq", "DAPNET key",
     "P25 RX freq", "P25 TX freq", "P25 RX offset", "P25 TX offset", "Dim screen",
+    "Normalise gain",
 };
 
 constexpr unsigned int kMinHz = 100000000U;    // 100 MHz
@@ -127,7 +128,7 @@ std::vector<int> SettingsForm::rows() const {
     list.push_back(Duplex);
     list.push_back(DmrEnabled);
     if (s.dmr_enabled) {
-        for (int row : {Essid, ColorCode, Network, Server, Port, Password, Options}) list.push_back(row);
+        for (int row : {Essid, ColorCode, Network, Server, Port, Password, Options, NormaliseGain}) list.push_back(row);
     }
     list.push_back(P25Enabled);
     if (s.p25_enabled) {
@@ -274,6 +275,9 @@ bool SettingsForm::adjust(int direction) {
             break;
         case DmrEnabled:
             s.dmr_enabled = !s.dmr_enabled;
+            break;
+        case NormaliseGain:
+            s.normalise_gain = !s.normalise_gain;
             break;
         case P25Enabled:
             s.p25_enabled = !s.p25_enabled;
@@ -616,6 +620,7 @@ std::string SettingsForm::value(int row) const {
         case TxOffset: return signed_hz(s.tx_offset_hz);
         case TxLevel: return std::to_string(s.tx_level) + "%";
         case DmrEnabled: return s.dmr_enabled ? "On" : "Off";
+        case NormaliseGain: return s.normalise_gain ? "On" : "Off";
         case P25Enabled: return s.p25_enabled ? "On" : "Off";
         case P25Nac: {
             char text[8];

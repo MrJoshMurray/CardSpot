@@ -48,6 +48,7 @@ public:
         P25RxOffset,
         P25TxOffset,
         DimScreen,
+        NormaliseGain,
         RowCount,
     };
 
