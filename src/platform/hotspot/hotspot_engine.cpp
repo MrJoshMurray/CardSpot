@@ -549,7 +549,7 @@ void Engine::apply_log(const std::string& line) {
     } else if (contains(body, "Unable to resolve the address")) {
         status_.net = NetState::Error;
         status_.problem = "Can't find the server: no internet?";
-    } else if (contains(body, "timed out") || contains(body, "Socket has failed")
+    } else if (contains(body, "Connection to the master has timed out") || contains(body, "Socket has failed")
                || contains(body, "Master is closing down")) {
         status_.net = NetState::Connecting;
     } else if (contains(body, "Closing DMR Network")) {
