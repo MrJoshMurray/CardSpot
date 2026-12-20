@@ -47,6 +47,7 @@ public:
         P25TxFrequency,
         P25RxOffset,
         P25TxOffset,
+        DimScreen,
         RowCount,
     };
 

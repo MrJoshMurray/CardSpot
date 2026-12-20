@@ -119,11 +119,13 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
         else if (key == "dapnet_auth_key") s.dapnet_auth_key = value;
         else if (key == "dapnet_server") s.dapnet_server = value.empty() ? s.dapnet_server : value;
         else if (key == "dapnet_port") s.dapnet_port = static_cast<uint16_t>(to_number(value, s.dapnet_port));
+        else if (key == "dim_screen_s") s.dim_screen_s = static_cast<int>(to_number(value, s.dim_screen_s));
     }
     return true;
 }
 
-bool save_settings(const std::string& path, const Settings& s, std::string& error) {
+namespace {
+std::string settings_text(const Settings& s) {
     std::ostringstream out;
     out << "# CardSpot settings (written by the app)\n"
         << "callsign=" << s.callsign << '\n'
@@ -154,8 +156,20 @@ bool save_settings(const std::string& path, const Settings& s, std::string& erro
         << "pocsag_frequency_hz=" << s.pocsag_frequency_hz << '\n'
         << "dapnet_auth_key=" << s.dapnet_auth_key << '\n'
         << "dapnet_server=" << s.dapnet_server << '\n'
-        << "dapnet_port=" << s.dapnet_port << '\n';
-    return write_file(path, out.str(), error);
+        << "dapnet_port=" << s.dapnet_port << '\n'
+        << "dim_screen_s=" << s.dim_screen_s << '\n';
+    return out.str();
+}
+} // namespace
+
+bool save_settings(const std::string& path, const Settings& s, std::string& error) {
+    return write_file(path, settings_text(s), error);
+}
+
+bool same_radio_settings(const Settings& a, const Settings& b) {
+    Settings copy = b;
+    copy.dim_screen_s = a.dim_screen_s;
+    return settings_text(a) == settings_text(copy);
 }
 
 std::string validate(const Settings& s) {

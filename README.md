@@ -80,6 +80,7 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | POCSAG | On or off. |
 | POCSAG freq | The paging frequency, 439.9875 MHz by default (DAPNET's in Europe). |
 | DAPNET key | The auth key of your transmitter on DAPNET. Shown as stars. |
+| Dim screen | Off, 30 sec or 1 min: dims the backlight after that long with no key presses, calls or pages. A key press or a call brings it back (the key that wakes it does nothing else). Changing only this doesn't restart the hotspot. |
 
 ## POCSAG and DAPNET
 
