@@ -343,6 +343,7 @@ private:
 	CTimer                     m_reopenTimer;     // CardSpot: retries open() without blocking the host
 	bool                       m_reopening;
 	CTimer                     m_stallTimer;      // CardSpot: TX queue full with no let-up, so the modem is wedged
+	unsigned int               m_stallBytes;      // CardSpot: voice TX bytes sent to the modem in the current window
 	void                       clearTXQueues();
 	bool                       isTXStalled() const;
 	CTimer                     m_playoutTimer;

@@ -44,6 +44,10 @@
 
 const unsigned char MMDVM_FRAME_START = 0xE0U;
 
+// CardSpot: TX bytes the modem must take in a 10 s full-queue window not to be reset.
+// Real-time DMR is about 6,000 (37 bytes every 60 ms), P25 about 12,000.
+const unsigned int STALL_MIN_BYTES = 1500U;
+
 const unsigned char MMDVM_GET_VERSION = 0x00U;
 const unsigned char MMDVM_GET_STATUS  = 0x01U;
 const unsigned char MMDVM_SET_CONFIG  = 0x02U;
@@ -253,6 +257,7 @@ m_inactivityTimer(1000U, 2U),
 m_reopenTimer(1000U, 5U),
 m_reopening(false),
 m_stallTimer(1000U, 10U),
+m_stallBytes(0U),
 m_playoutTimer(1000U, 0U, 10U),
 #if defined(USE_DSTAR)
 m_dstarSpace(0U),
@@ -562,27 +567,39 @@ void CModem::clock(unsigned int ms)
 
 #if defined(MMDVM_EMBEDDED)
 	// CardSpot: the modem can keep answering status polls while it no longer takes
-	// voice frames (seen on 20-Dec-2026 when a DMR call arrived during a POCSAG burst:
-	// the ADF7021 stayed set up for 1200 baud POCSAG, so DMR drained at an eighth of
-	// the rate it arrived and never caught up). If a voice TX queue stays full for
-	// 10 s, reset the modem the same way as when it stops replying.
+	// voice frames at the proper rate (seen on 20-Dec-2026 when a DMR call arrived
+	// during a POCSAG burst: the ADF7021 stayed set up for 1200 baud POCSAG, so DMR
+	// drained at an eighth of real time and never caught up). A full TX queue on its
+	// own is not enough to call it wedged: a backlog after network jitter or
+	// back-to-back overs keeps it full while the modem drains normally. So if a voice
+	// TX queue stays full for 10 s, reset the modem only if it took less than about a
+	// quarter of real-time DMR in that time.
 	if (isTXStalled()) {
-		if (!m_stallTimer.isRunning())
+		if (!m_stallTimer.isRunning()) {
 			m_stallTimer.start();
+			m_stallBytes = 0U;
+		}
 
 		m_stallTimer.clock(ms);
 		if (m_stallTimer.hasExpired()) {
-			LogError("The modem has not taken any TX data for 10 seconds, resetting it");
-			m_stallTimer.stop();
-			clearTXQueues();
-			m_error = true;
-			m_inactivityTimer.stop();
-			close();
+			if (m_stallBytes < STALL_MIN_BYTES) {
+				LogError("The modem took only %u bytes of TX data in 10 seconds, resetting it", m_stallBytes);
+				m_stallTimer.stop();
+				clearTXQueues();
+				m_error = true;
+				m_inactivityTimer.stop();
+				close();
 
-			m_reopening = true;
-			m_reopenTimer.setTimeout(1U);
-			m_reopenTimer.start();
-			return;
+				m_reopening = true;
+				m_reopenTimer.setTimeout(1U);
+				m_reopenTimer.start();
+				return;
+			}
+
+			// Draining normally, just behind: start a new window
+			LogMessage("Modem TX queue full for 10 seconds but draining (%u bytes), not resetting", m_stallBytes);
+			m_stallTimer.start();
+			m_stallBytes = 0U;
 		}
 	} else {
 		m_stallTimer.stop();
@@ -1155,6 +1172,7 @@ void CModem::clock(unsigned int ms)
 		m_playoutTimer.start();
 
 		m_dmrSpace1--;
+		m_stallBytes += len;	// CardSpot: watchdog progress
 	}
 
 	if (m_dmrSpace2 > 1U && !m_txDMRData2.isEmpty()) {
@@ -1172,6 +1190,7 @@ void CModem::clock(unsigned int ms)
 		m_playoutTimer.start();
 
 		m_dmrSpace2--;
+		m_stallBytes += len;	// CardSpot: watchdog progress
 	}
 #endif
 
@@ -1214,6 +1233,7 @@ void CModem::clock(unsigned int ms)
 		m_playoutTimer.start();
 
 		m_p25Space--;
+		m_stallBytes += len;	// CardSpot: watchdog progress
 	}
 #endif
 
