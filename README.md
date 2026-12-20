@@ -190,6 +190,9 @@ at the right level.
 It only levels audio from the network to your radio, and very short overs (under a second) can end before the level
 has settled. Each over's measured level and the gain applied are written to `hotspot.log`.
 
+The full technical paper, with the maths, code and on-air results, is in
+[docs/normalise-gain](docs/normalise-gain/README.md) ([PDF](docs/normalise-gain/dmr-levelling-paper.pdf)).
+
 ## Files
 
 Everything lives in `~/.config/cardspot/`:
