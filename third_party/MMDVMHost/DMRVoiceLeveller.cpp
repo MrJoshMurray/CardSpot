@@ -44,6 +44,8 @@ const float STRENGTH      = 1.2F;    // the encoder's gamma rises a little slowe
                                      // audio does (about 7.2 dB per unit), so correct a bit more
 const float MAX_BOOST     = 2.0F;    // +12 dB at most for quiet callers
 const float MAX_CUT       = 3.0F;    // -18 dB at most for loud callers
+const float PEAK_CEILING  = 11.0F;   // a boost never takes a frame above this (about where clean,
+                                     // loud speech peaks), so boosted callers don't clip in the radio
 const float SPEECH_FLOOR  = 4.0F;    // below this a frame is background, not speech
 const unsigned int SETTLE_FRAMES = 25U;  // half a second of speech
 const float LEVEL_FRAMES  = 100.0F;  // averaging time once settled (2 s of speech)
@@ -237,6 +239,8 @@ void CDMRVoiceLeveller::processFrame(unsigned int& a, unsigned int& b, unsigned 
 
 	// Pick the gain index that brings the receiver's gamma closest to the target.
 	float target = m_origGamma + m_offset;
+	if (m_offset > 0.0F && target > PEAK_CEILING)
+		target = (m_origGamma > PEAK_CEILING) ? m_origGamma : PEAK_CEILING;
 	float base   = 0.5F * m_newGamma;
 	unsigned int best = 0U;
 	float bestErr = std::fabs(DG[0U] + base - target);
