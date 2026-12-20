@@ -1,0 +1,12 @@
+[Unit]
+Description=Wi-Fi watchdog (reconnects wlan0 when the gateway stops answering)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/sbin/wifi-watchdog
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

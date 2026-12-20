@@ -1,0 +1,14 @@
+# Overrides for /usr/local/sbin/wifi-watchdog. Restart after editing:
+#   sudo systemctl restart wifi-watchdog
+#IFACE=wlan0
+#CHECK_S=20
+# Seconds of outage before each step: reconnect, restart NetworkManager,
+# reload the Wi-Fi driver, then reboot (REBOOT=1) or start again.
+#DOWN1=120
+#DOWN2=240
+#DOWN3=360
+#DOWN4=600
+# Set REBOOT=1 to reboot after DOWN4 with no gateway (this kills CardSpot).
+REBOOT=0
+# DRY_RUN=1 logs the actions without doing them.
+#DRY_RUN=1
