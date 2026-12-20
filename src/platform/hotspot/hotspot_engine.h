@@ -57,6 +57,15 @@ struct Call {
     std::chrono::system_clock::time_point ended{};
 };
 
+// A "kerchunk": a network transmission shorter than this (someone keying up to test a repeater or hotspot). It
+// is left out of the last-heard list, and a network call only shows (and wakes the screen) once it is this long.
+constexpr float kKerchunkSeconds = 2.0f;
+
+// Whether a call in progress is long enough to show: calls from your radio and pages show at once.
+inline bool call_shown(const Call& call, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
+    return !call.network || call.page || now - call.started >= std::chrono::duration<float>(kKerchunkSeconds);
+}
+
 struct ModemPort {
     std::string path;    // what MMDVMHost opens
     std::string label;   // a short name for the Settings page

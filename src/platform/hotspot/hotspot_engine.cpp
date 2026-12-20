@@ -713,6 +713,7 @@ void Engine::finish_call(int slot, float duration, float ber, float loss) {
     call.ber = ber;
     call.loss = loss;
     call.ended = std::chrono::system_clock::now();
+    if (call.network && duration < kKerchunkSeconds) return;   // a kerchunk: not worth a line
 
     // One line per station and talkgroup: a new call replaces the older line.
     auto& heard = status_.heard;

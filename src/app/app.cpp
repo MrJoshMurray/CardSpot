@@ -556,7 +556,10 @@ int Application::run() {
         {
             // A call in progress, or a new call or page in the list, wakes the screen and keeps it awake.
             const auto& status = engine.status();
-            const bool in_call = status.active[0] || status.active[1] || status.active[2];
+            bool in_call = false;   // a kerchunk (a network call under 2 s) doesn't count
+            for (int slot = 0; slot < 3; ++slot) {
+                if (status.active[slot] && hotspot::call_shown(status.calls[slot])) in_call = true;
+            }
             const auto newest = status.heard.empty() ? std::chrono::system_clock::time_point{} : status.heard.front().ended;
             if (in_call || newest != last_heard) {
                 last_heard = newest;

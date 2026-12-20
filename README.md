@@ -26,7 +26,8 @@ The **Modem** and **Network** lights go green when the hat has answered and the 
 The call panel shows who is talking: their callsign, then their country (or UK nation, or Crown dependency) and its
 flag, worked out from the callsign's prefix, with a portable prefix such as `F/` or `/EA8` taking priority. A caller
 whose ID isn't in `DMRIds.dat` shows as a number, with no country. Below it are the talkgroup, slot or mode, and
-whether the call came from the network or your radio, then the last few calls and pages heard.
+whether the call came from the network or your radio, then the last few calls and pages heard. Network
+transmissions under 2 seconds (kerchunks) are left out: they don't show, wake the screen or go in the list.
 
 The icon next to the title shows which way audio is going:
 
@@ -80,7 +81,7 @@ On the Settings page: `F` / `X` pick a row, `Z` / `C` change it (or step a frequ
 | POCSAG | On or off. |
 | POCSAG freq | The paging frequency, 439.9875 MHz by default (DAPNET's in Europe). |
 | DAPNET key | The auth key of your transmitter on DAPNET. Shown as stars. |
-| Dim screen | Off, 30 sec or 1 min: dims the backlight after that long with no key presses, calls or pages. A key press or a call brings it back (the key that wakes it does nothing else). Changing only this doesn't restart the hotspot. |
+| Dim screen | Off, 5 sec, 15 sec, 30 sec or 1 min: dims the backlight after that long with no key presses, calls or pages. A key press or a call brings it back (the key that wakes it does nothing else). Changing only this doesn't restart the hotspot. |
 
 ## POCSAG and DAPNET
 

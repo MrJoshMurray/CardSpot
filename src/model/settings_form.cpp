@@ -282,12 +282,13 @@ bool SettingsForm::adjust(int direction) {
             s.pocsag_enabled = !s.pocsag_enabled;
             break;
         case DimScreen: {
-            static constexpr int kChoices[] = {0, 30, 60};
+            static constexpr int kChoices[] = {0, 5, 15, 30, 60};
+            constexpr int kCount = sizeof(kChoices) / sizeof(kChoices[0]);
             int index = 0;
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < kCount; ++i) {
                 if (kChoices[i] == s.dim_screen_s) index = i;
             }
-            s.dim_screen_s = kChoices[(index + direction + 3) % 3];
+            s.dim_screen_s = kChoices[(index + direction + kCount) % kCount];
             break;
         }
         case PocsagFrequency: {
