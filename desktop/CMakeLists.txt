@@ -27,6 +27,9 @@ set(CARDSPOT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 cmake_path(NORMAL_PATH CARDSPOT_ROOT)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Bluetooth)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)   # pairing the Bluetooth bridge through BlueZ
+endif()
 find_package(Threads REQUIRED)
 
 # nlohmann/json (header only): the system's if there is one, otherwise fetched.
@@ -103,6 +106,10 @@ qt_add_executable(cardspot-desktop
     src/preferences_dialog.cpp
     src/status_light.cpp)
 target_link_libraries(cardspot-desktop PRIVATE cardspot_engine Qt6::Widgets Qt6::Bluetooth)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(cardspot-desktop PRIVATE src/bluez_pair.cpp)
+    target_link_libraries(cardspot-desktop PRIVATE Qt6::DBus)
+endif()
 target_compile_definitions(cardspot-desktop PRIVATE
     CARDSPOT_SOURCE_ASSETS="${CARDSPOT_ROOT}/assets"
     CARDSPOT_INSTALL_DATADIR="${CMAKE_INSTALL_PREFIX}/share/cardspot")
@@ -195,7 +202,7 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 # 26.04 calls them libqt6*6 again, and either will do (Qt 6 keeps working with newer 6.x releases).
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS
-    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), libqt6bluetooth6t64 (>= 6.4) | libqt6bluetooth6 (>= 6.4), curl")
+    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), libqt6bluetooth6t64 (>= 6.4) | libqt6bluetooth6 (>= 6.4), libqt6dbus6t64 (>= 6.4) | libqt6dbus6 (>= 6.4), curl")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation, bluez")   # Arial-compatible fonts; Bluetooth LE modems
 set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "DMR, P25 and POCSAG hotspot for an MMDVM modem\n CardSpot runs MMDVMHost, P25Gateway and DAPNETGateway (by Jonathan Naylor G4KLX)\n in one desktop app, for an MMDVM hat or modem plugged in over USB.")

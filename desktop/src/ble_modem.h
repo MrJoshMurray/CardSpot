@@ -2,7 +2,8 @@
 //
 // Marrold's ESP32-S3 bridge offers the modem's serial link over the Nordic UART Service as well as USB. A modem
 // setting of "ble:<id>" (the bridge's Bluetooth address, or on macOS the UUID the system gives it) makes MMDVMHost
-// use this link instead of a serial port. Pairing (a passkey, 123456 unless changed) is left to the system.
+// use this link instead of a serial port. The bridge pairs with a passkey (123456 unless changed): macOS asks for it
+// itself, and on Linux CardSpot pairs through BlueZ (bluez_pair.h).
 #pragma once
 
 #include <QDialog>
@@ -45,6 +46,7 @@ public:
 private:
     void scan();
     void finished();
+    void use();
     void add(const QBluetoothDeviceInfo& info);
 
     QBluetoothDeviceDiscoveryAgent* agent_{nullptr};
@@ -52,6 +54,7 @@ private:
     QLabel* status_{nullptr};
     QPushButton* again_{nullptr};
     QDialogButtonBox* buttons_{nullptr};
+    bool pairing_{false};
 };
 
 } // namespace ble

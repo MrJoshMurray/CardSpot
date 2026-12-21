@@ -4,6 +4,9 @@
 // write() hands bytes over. Qt Bluetooth wants the GUI thread's event loop, so a Link object lives there and the
 // two sides meet in a Shared buffer.
 #include "ble_modem.h"
+#if defined(Q_OS_LINUX)
+#include "bluez_pair.h"
+#endif
 
 #include "hotspot/hotspot_engine.h"
 
@@ -67,8 +70,7 @@ const QString kNamePrefix = QStringLiteral("ESP32-S3-BRIDGE");
 constexpr auto kOpenTimeout = std::chrono::seconds(90);
 constexpr int kFindMs = 10000;   // looking for the bridge before connecting
 constexpr int kConnectMs = 20000;
-const std::string kPairFirst =
-    "not paired: pair it in System Settings \u2192 Bluetooth (passkey 123456 unless changed), then start again";
+const std::string kPairFirst = "not paired: pick it again in Preferences \u2192 Bluetooth\u2026 to pair it";
 constexpr auto kRetryGap = std::chrono::seconds(30);   // between connection attempts
 
 QString id_of(const QBluetoothDeviceInfo& info) {
@@ -204,10 +206,31 @@ private:
         connect_to(info);
     }
 
-    // No pairing call first: on BlueZ, Pair() on a Bluetooth LE peripheral can time out and leave the bridge busy.
-    // The first write is sent with a reply; the bridge refuses it until the link is paired, and the system then
-    // pairs by itself, asking for the passkey through the desktop's own Bluetooth agent (or macOS's dialog).
-    void connect_to(const QBluetoothDeviceInfo& info) { open_controller(info); }
+    // Linux: the bridge drops a link that isn't paired, and BlueZ won't reliably ask for the passkey by itself, so
+    // pair first with our own agent and the remembered passkey (the picker asks for another if that's refused).
+    // macOS pairs by itself on the first write, which goes with a reply for that reason, and shows its own dialog.
+    void connect_to(const QBluetoothDeviceInfo& info) {
+#if defined(Q_OS_LINUX)
+        if (bluez::available() && !bluez::paired(id_)) {
+            shared_->note("Bluetooth: pairing with " + name_.toStdString());
+            QPointer<BluetoothLink> self(this);
+            bluez::pair(id_, name_, nullptr, [self, info](const QString& error) {
+                if (!self) return;
+                if (error.isEmpty()) {
+                    self->shared_->note("Bluetooth: paired with " + self->name_.toStdString());
+                    self->open_controller(info);
+                } else {
+                    if (self->done_) return;
+                    self->done_ = true;
+                    self->shared_->set(Shared::State::Failed, self->name_.toStdString() + ": couldn't pair (" +
+                                       error.toStdString() + "): pick it again in Preferences \u2192 Bluetooth\u2026");
+                }
+            });
+            return;
+        }
+#endif
+        open_controller(info);
+    }
 
     void open_controller(const QBluetoothDeviceInfo& info) {
         if (controller_) return;
@@ -591,8 +614,13 @@ QString id_from_setting(const QString& setting) {
 ScanDialog::ScanDialog(QWidget* parent) : QDialog(parent) {
     setWindowTitle(tr("Bluetooth Modem"));
     auto* layout = new QVBoxLayout(this);
+#if defined(Q_OS_LINUX)
+    auto* intro = new QLabel(tr("Turn on the hotspot and pick its bridge. The first time, CardSpot pairs with it "
+                                "using passkey 123456, and asks for the passkey if the bridge wants another."), this);
+#else
     auto* intro = new QLabel(tr("Turn on the hotspot and pick its bridge. The first time, your computer asks for "
                                 "the bridge's passkey (123456 unless it has been changed)."), this);
+#endif
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -613,11 +641,11 @@ ScanDialog::ScanDialog(QWidget* parent) : QDialog(parent) {
     buttons_->button(QDialogButtonBox::Ok)->setEnabled(false);
     layout->addWidget(buttons_);
 
-    connect(buttons_, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons_, &QDialogButtonBox::accepted, this, &ScanDialog::use);
     connect(buttons_, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(list_, &QListWidget::currentRowChanged, this,
             [this](int row) { buttons_->button(QDialogButtonBox::Ok)->setEnabled(row >= 0); });
-    connect(list_, &QListWidget::itemDoubleClicked, this, &QDialog::accept);
+    connect(list_, &QListWidget::itemDoubleClicked, this, &ScanDialog::use);
     connect(again_, &QPushButton::clicked, this, &ScanDialog::scan);
 
     agent_ = new QBluetoothDeviceDiscoveryAgent(this);
@@ -688,6 +716,37 @@ void ScanDialog::finished() {
     status_->setText(list_->count() == 0 ? tr("No bridges found. Is the hotspot on and close by?")
                      : list_->count() == 1 ? tr("Found 1 bridge.")
                                            : tr("Found %1 bridges.").arg(list_->count()));
+}
+
+// Linux: pair a bridge that isn't paired yet before taking it, so that starting the hotspot just works.
+void ScanDialog::use() {
+    if (list_->currentRow() < 0 || pairing_) return;
+#if defined(Q_OS_LINUX)
+    const QString id = selected_id();
+    if (bluez::available() && !bluez::paired(id)) {
+        pairing_ = true;
+        agent_->stop();
+        list_->setEnabled(false);
+        again_->setEnabled(false);
+        buttons_->button(QDialogButtonBox::Ok)->setEnabled(false);
+        status_->setText(tr("Pairing with %1\u2026").arg(selected_name()));
+        QPointer<ScanDialog> self(this);
+        bluez::pair(id, selected_name(), this, [self](const QString& error) {
+            if (!self) return;
+            self->pairing_ = false;
+            self->list_->setEnabled(true);
+            self->again_->setEnabled(true);
+            self->buttons_->button(QDialogButtonBox::Ok)->setEnabled(true);
+            if (error.isEmpty()) {
+                self->accept();
+                return;
+            }
+            self->status_->setText(tr("Couldn't pair: %1.").arg(error));
+        });
+        return;
+    }
+#endif
+    accept();
 }
 
 QString ScanDialog::selected_id() const {
