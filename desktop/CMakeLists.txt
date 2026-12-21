@@ -135,8 +135,11 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "DMR, P25 and POCSAG hotspot for an MMDVM 
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/MrJoshMurray/CardSpot")
 set(CPACK_PACKAGE_CONTACT "MrJoshMurray <22678043+MrJoshMurray@users.noreply.github.com>")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "curl")
+# Written by hand rather than worked out from the build machine: Ubuntu 24.04 calls the Qt libraries libqt6*6t64 and
+# 26.04 calls them libqt6*6 again, and either will do (Qt 6 keeps working with newer 6.x releases).
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS
+    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), curl")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation")   # Arial-compatible, if Arial itself is not installed
 set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "DMR, P25 and POCSAG hotspot for an MMDVM modem\n CardSpot runs MMDVMHost, P25Gateway and DAPNETGateway (by Jonathan Naylor G4KLX)\n in one desktop app, for an MMDVM hat or modem plugged in over USB.")
