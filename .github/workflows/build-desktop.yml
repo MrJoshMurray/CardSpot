@@ -72,16 +72,6 @@ jobs:
                 iconengines/libqsvgicon.dylib platforminputcontexts/libqtvirtualkeyboardplugin.dylib
           rm -rf virtualkeyboard
           find . -type d -empty -delete
-          # Qt asks macOS for Bluetooth through a permission plugin, which macdeployqt leaves out: without it Qt
-          # reports Bluetooth as refused and macOS never shows its prompt.
-          mkdir -p permissions
-          find "$(brew --prefix)/share/qt/plugins/permissions" "$QT_PREFIX/share/qt/plugins/permissions" \
-               "$QT_PREFIX/plugins/permissions" -name '*bluetooth*.dylib' 2>/dev/null | head -1 | xargs -I{} cp {} permissions/
-          for plugin in permissions/*.dylib; do
-            install_name_tool -add_rpath @loader_path/../../Frameworks "$plugin" 2>/dev/null || true
-            otool -L "$plugin"
-          done
-          test -n "$(ls permissions/*bluetooth*.dylib)"
           ls -R .
           cd -
           /usr/libexec/PlistBuddy -c 'Print :NSBluetoothAlwaysUsageDescription' build/desktop/CardSpot.app/Contents/Info.plist

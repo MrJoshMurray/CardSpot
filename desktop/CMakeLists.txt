@@ -93,7 +93,7 @@ target_link_libraries(cardspot_engine PUBLIC mmdvmhost p25gateway dapnetgateway 
 # ----------------------------------------------------------------------------------------------------------------
 # The desktop app.
 # ----------------------------------------------------------------------------------------------------------------
-add_executable(cardspot-desktop
+qt_add_executable(cardspot-desktop
     src/main.cpp
     src/app_paths.cpp
     src/ble_modem.cpp
@@ -121,6 +121,14 @@ qt_add_resources(cardspot-desktop images
 # with macdeployqt afterwards (see .github/workflows/build-desktop.yml).
 if(APPLE)
     enable_language(OBJCXX)
+    # Qt asks macOS for Bluetooth through a static permission plugin. qt_add_executable links it when the Info.plist
+    # has NSBluetoothAlwaysUsageDescription; link it by name as well, in case that check misses. Without it Qt reports
+    # Bluetooth as refused and macOS never shows its prompt.
+    if(TARGET Qt6::QDarwinBluetoothPermissionPlugin)
+        target_link_libraries(cardspot-desktop PRIVATE Qt6::QDarwinBluetoothPermissionPlugin)
+    else()
+        message(WARNING "Qt6::QDarwinBluetoothPermissionPlugin not found: Bluetooth will be refused on macOS")
+    endif()
     target_sources(cardspot-desktop PRIVATE src/mac_activity.mm)
     target_link_libraries(cardspot-desktop PRIVATE "-framework Foundation")
     set_target_properties(cardspot-desktop PROPERTIES
