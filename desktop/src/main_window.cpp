@@ -61,11 +61,15 @@ QIcon themed_icon(const char* name, QStyle::StandardPixmap fallback, const QWidg
     return QIcon::fromTheme(QString::fromLatin1(name), widget->style()->standardIcon(fallback));
 }
 
-// Start and stop, drawn in the window's text colour, for desktops with no icon theme (macOS). The style's own media
+// Start and stop, drawn here for macOS and for desktops with no icon theme. The style's own media
 // icons there are outlines that look like an empty check box.
 QIcon media_icon(bool stop) {
     const char* name = stop ? "media-playback-stop" : "media-playback-start";
+#if !defined(Q_OS_MACOS)   // Qt 6.7+ on macOS maps theme names to SF Symbols, whose stop is the same outline
     if (QIcon::hasThemeIcon(QString::fromLatin1(name))) return QIcon::fromTheme(QString::fromLatin1(name));
+#else
+    Q_UNUSED(name);
+#endif
     QIcon icon;
     for (int size : {16, 22, 32, 44, 64}) {
         QPixmap pixmap(size, size);
