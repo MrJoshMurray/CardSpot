@@ -72,12 +72,13 @@ QString describe(const QDBusError& error) {
         return QCoreApplication::translate("bluez", "the bridge refused the passkey");
     if (name.endsWith(QLatin1String(".AuthenticationCanceled")))
         return QCoreApplication::translate("bluez", "pairing was cancelled");
-    if (name.endsWith(QLatin1String(".AuthenticationTimeout")) || error.type() == QDBusError::NoReply)
-        return QCoreApplication::translate("bluez", "the bridge didn't answer in time");
+    if (name.endsWith(QLatin1String(".AuthenticationTimeout")) || error.type() == QDBusError::NoReply ||
+        error.message().contains(QLatin1String("Timeout")))
+        return QCoreApplication::translate("bluez", "the bridge didn't answer in time (is it on and close by?)");
     if (name.endsWith(QLatin1String(".ConnectionAttemptFailed")) || name.endsWith(QLatin1String(".Failed")))
         return QCoreApplication::translate("bluez", "couldn't reach the bridge (is it on and close by?)");
     if (name.endsWith(QLatin1String(".InProgress")))
-        return QCoreApplication::translate("bluez", "something else is pairing with it right now");
+        return QCoreApplication::translate("bluez", "still trying from last time: wait a minute and try again");
     return error.message().isEmpty() ? name : error.message();
 }
 
@@ -180,8 +181,15 @@ private:
                 QTimer::singleShot(kRetryMs, this, [this] { attempt(QString()); });   // that passkey was wrong: ask
                 return;
             }
+            if (!reply.error().name().endsWith(QLatin1String(".InProgress"))) cancel_pairing();
             finish(describe(reply.error()));
         });
+    }
+
+    // After a timeout BlueZ can carry on trying for a while, answering every new Pair() with InProgress: stop it.
+    void cancel_pairing() {
+        const QDBusMessage cancel = QDBusMessage::createMethodCall(kBlueZ, path_, kDevice1, QStringLiteral("CancelPairing"));
+        bus().asyncCall(cancel, 3000);
     }
 
     void ask(const QDBusMessage& request) {
