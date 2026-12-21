@@ -474,6 +474,7 @@ void register_modem_port(const std::string& scheme, ModemPortMaker maker) {
 
 std::string Engine::choose_modem(const std::string& setting) {
     if (port_maker_for(setting).first) return setting;   // the app's own port: it reports itself whether it can open
+    if (setting.rfind("ble:", 0) == 0) return choose_modem("auto");   // Bluetooth, in a build without it
     if (!setting.empty() && setting != "auto") {
         std::error_code ec;
         return std::filesystem::exists(setting, ec) ? setting : std::string();

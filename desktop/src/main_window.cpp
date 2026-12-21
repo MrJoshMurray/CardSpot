@@ -6,7 +6,9 @@
 
 #include "main_window.h"
 
+#ifdef CARDSPOT_BLUETOOTH
 #include "ble_modem.h"
+#endif
 
 #include "app_paths.h"
 #include "heard_model.h"
@@ -109,11 +111,13 @@ std::pair<QString, QString> split_problem(const std::string& problem) {
 }
 
 QString port_label(const std::string& path) {
+#ifdef CARDSPOT_BLUETOOTH
     const QString bluetooth = ble::id_from_setting(QString::fromStdString(path));
     if (!bluetooth.isEmpty()) {
         const QString known = ble::device_name(bluetooth);
         return MainWindow::tr("Bluetooth: %1").arg(known.isEmpty() ? bluetooth : known);
     }
+#endif
     QString name = QString::fromStdString(path).section(QLatin1Char('/'), -1);
     if (name.startsWith(QLatin1String("usb-"))) name = name.mid(4);
     if (path.find("/by-id/") != std::string::npos && name.contains(QLatin1Char('_'))) name = name.section(QLatin1Char('_'), 0, 0);

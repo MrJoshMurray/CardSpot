@@ -234,12 +234,11 @@ Automatic finds; settings live in
 `~/Library/Application Support/CardSpot`. The shortcuts below use Cmd in place of Ctrl, except
 that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 
-**Bluetooth.** Marrold's bridge also offers the modem over Bluetooth LE, so the hotspot needn't be plugged in. In
-**Preferences → Modem**, click **Bluetooth…**, pick `ESP32-S3-BRIDGE-xxxx` from the list and click **Use**. The first time,
-CardSpot pairs with it using passkey `123456` and asks you for the passkey if the bridge has a different one (on a
-Mac, macOS shows its own passkey dialog instead). The bridge only takes one computer at a time. It then appears in the
-Port list as *Bluetooth: ESP32-S3-BRIDGE-xxxx*, and CardSpot reconnects by itself if the link drops. On Linux this
-needs BlueZ (the `bluez` package, which desktops install anyway); a Mac asks once whether CardSpot may use Bluetooth.
+**Bluetooth (Mac).** Marrold's bridge also offers the modem over Bluetooth LE, so the hotspot needn't be plugged in.
+In **Preferences → Modem**, click **Bluetooth…**, pick `ESP32-S3-BRIDGE-xxxx` from the list and click **Use**. macOS
+asks once whether CardSpot may use Bluetooth, and the first time it asks for the bridge's passkey (`123456` unless it
+has been changed). The bridge only takes one computer at a time. It then appears in the Port list as
+*Bluetooth: ESP32-S3-BRIDGE-xxxx*, and CardSpot reconnects by itself if the link drops. The Linux app uses USB only.
 
 **Settings.** The desktop app keeps its files in `~/.config/cardspot`, laid out exactly as on the Cardputer (see
 [Files](#files)), so a `settings.conf` copied from the Cardputer works unchanged.
@@ -256,7 +255,7 @@ needs BlueZ (the `bluez` package, which desktops install anyway); a Mac asks onc
 **Build it yourself.** You need Qt 6.4 or later, CMake and a C++17 compiler:
 
 ```sh
-sudo apt install qt6-base-dev qt6-connectivity-dev libgl-dev nlohmann-json3-dev cmake ninja-build g++
+sudo apt install qt6-base-dev libgl-dev nlohmann-json3-dev cmake ninja-build g++
 cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/desktop
 ./build/desktop/cardspot-desktop          # --demo shows invented activity
