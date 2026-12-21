@@ -11,7 +11,7 @@ untouched import.
 | File | Change |
 |---|---|
 | `Defines.h` | Only `USE_DMR`, `USE_P25` and `USE_POCSAG` are defined. The CMake build leaves the other modes' sources out. |
-| `MMDVM-Host.cpp` | With `MMDVM_EMBEDDED`: no `main()` or signal handlers; `m_killed` is atomic with `MMDVMHostRequestStop()` / `MMDVMHostResetStop()`; `createDMRNetwork()` asks the app for the network (`MMDVMHostCreateDMRNetwork()`, which makes a `CDMRDirectNetwork`). |
+| `MMDVM-Host.cpp` | With `MMDVM_EMBEDDED`: no `main()` or signal handlers; `m_killed` is atomic with `MMDVMHostRequestStop()` / `MMDVMHostResetStop()`; `createDMRNetwork()` asks the app for the network (`MMDVMHostCreateDMRNetwork()`, which makes a `CDMRDirectNetwork`).; `createModem()` first asks the app for a port of its own (`MMDVMHostCreateModemPort()`: the desktop app's Bluetooth LE link). |
 | `Log.cpp` | A fatal log line stops the host thread instead of calling `exit()`. |
 | `MQTTConnection.h/.cpp` | Replaced: the same class, but `publish()` hands each log line and JSON event to the app. No broker, no libmosquitto. |
 | `Modem.cpp` | `setTXInhibit()` only touches the queues of modes that are built (upstream does not compile without every mode). |

@@ -39,6 +39,7 @@ private:
     QWidget* build_modem();
     void load(const hotspot::Settings& s);
     void refresh_modems(const QString& keep);
+    QString current_modem() const;
     void update_enabled();
     void update_problem();
 
