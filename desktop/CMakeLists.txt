@@ -118,6 +118,9 @@ qt_add_resources(cardspot-desktop images
 # macOS: a CardSpot.app bundle with the icon, the DMR ID list and the P25 voice prompts inside it. Bundle Qt into it
 # with macdeployqt afterwards (see .github/workflows/build-desktop.yml).
 if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(cardspot-desktop PRIVATE src/mac_activity.mm)
+    target_link_libraries(cardspot-desktop PRIVATE "-framework Foundation")
     set_target_properties(cardspot-desktop PROPERTIES
         OUTPUT_NAME "CardSpot"
         MACOSX_BUNDLE TRUE

@@ -5,6 +5,7 @@
  */
 
 #include "app_paths.h"
+#include "mac_activity.h"
 #include "main_window.h"
 
 #include <QApplication>
@@ -77,6 +78,7 @@ int main(int argc, char** argv) {
 
     desktop::MainWindow window(parser.isSet(demo) || qEnvironmentVariableIntValue("CARDSPOT_DEMO") == 1);
     window.show();
+    desktop::keep_running_in_background();   // macOS: no App Nap, or the modem's audio breaks up
     if (parser.isSet(page)) window.show_page(parser.value(page));
 
     if (parser.isSet(snapshot)) {
