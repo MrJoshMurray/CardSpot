@@ -363,12 +363,10 @@ void MainWindow::build_status_bar() {
     net_light_ = new StatusLight(tr("DMR"), this);
     p25_light_ = new StatusLight(tr("P25"), this);
     dapnet_light_ = new StatusLight(tr("DAPNET"), this);
-    mode_label_ = new QLabel(this);
     statusBar()->addWidget(modem_light_);
     statusBar()->addWidget(net_light_);
     statusBar()->addWidget(p25_light_);
     statusBar()->addWidget(dapnet_light_);
-    statusBar()->addPermanentWidget(mode_label_);
 }
 
 void MainWindow::show_page(const QString& page) {
@@ -590,14 +588,6 @@ void MainWindow::refresh_lights() {
         dapnet_light_->set(state, link.empty() ? tr("Connecting") : QString::fromStdString(link),
                            QString::fromStdString(s.dapnet_server));
     }
-
-    QStringList modes;
-    if (s.dmr_enabled) modes << QStringLiteral("DMR");
-    if (s.p25_enabled) modes << QStringLiteral("P25");
-    if (s.pocsag_enabled) modes << QStringLiteral("POCSAG");
-    mode_label_->setText(QStringLiteral("%1   %2 %3")
-                             .arg(modes.isEmpty() ? tr("No modes") : modes.join(QStringLiteral(" \u00b7 ")),
-                                  mhz(hotspot::active_radio(s).rx_hz), s.duplex ? tr("duplex") : tr("simplex")));
 }
 
 void MainWindow::refresh_info() {

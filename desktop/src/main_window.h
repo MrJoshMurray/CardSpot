@@ -99,7 +99,6 @@ private:
     StatusLight* net_light_{nullptr};
     StatusLight* p25_light_{nullptr};
     StatusLight* dapnet_light_{nullptr};
-    QLabel* mode_label_{nullptr};
 };
 
 } // namespace desktop
