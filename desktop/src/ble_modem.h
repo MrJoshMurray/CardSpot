@@ -11,6 +11,7 @@
 #include <QString>
 
 class QBluetoothDeviceDiscoveryAgent;
+class QBluetoothDeviceInfo;
 class QDialogButtonBox;
 class QLabel;
 class QListWidget;
@@ -44,6 +45,7 @@ public:
 private:
     void scan();
     void finished();
+    void add(const QBluetoothDeviceInfo& info);
 
     QBluetoothDeviceDiscoveryAgent* agent_{nullptr};
     QListWidget* list_{nullptr};

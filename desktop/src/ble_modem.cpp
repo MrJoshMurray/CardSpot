@@ -23,6 +23,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QLoggingCategory>
 #include <QLowEnergyController>
 #include <QLowEnergyService>
 #include <QPointer>
@@ -49,6 +50,8 @@
 #include <unistd.h>
 
 bool MMDVMHostStopRequested();
+
+Q_LOGGING_CATEGORY(lcBle, "cardspot.bluetooth")
 
 namespace ble {
 namespace {
@@ -92,9 +95,12 @@ void with_bluetooth_permission(QObject* context, std::function<void(bool)> then)
     then(true);
 }
 
+// By name or by the serial service. Not by core configuration: BlueZ can report a device it has cached as Unknown.
 bool is_bridge(const QBluetoothDeviceInfo& info) {
-    if (!(info.coreConfigurations() & QBluetoothDeviceInfo::LowEnergyCoreConfiguration)) return false;
-    return info.name().startsWith(kNamePrefix) || info.serviceUuids().contains(kService);
+    const bool bridge = info.name().startsWith(kNamePrefix) || info.serviceUuids().contains(kService);
+    qCDebug(lcBle) << "found" << info.name() << info.address().toString() << info.deviceUuid() << info.serviceUuids()
+                   << "core" << int(info.coreConfigurations()) << (bridge ? "(bridge)" : "");
+    return bridge;
 }
 
 // What the host thread and the GUI thread share for one connection.
@@ -607,23 +613,9 @@ ScanDialog::ScanDialog(QWidget* parent) : QDialog(parent) {
 
     agent_ = new QBluetoothDeviceDiscoveryAgent(this);
     agent_->setLowEnergyDiscoveryTimeout(8000);
-    auto add = [this](const QBluetoothDeviceInfo& info) {
-        if (!is_bridge(info)) return;
-        const QString id = id_of(info);
-        for (int i = 0; i < list_->count(); ++i)
-            if (list_->item(i)->data(Qt::UserRole).toString() == id) return;
-        const QString name = info.name().isEmpty() ? id : info.name();
-        auto* item = new QListWidgetItem(name, list_);
-#if !defined(Q_OS_MACOS) && !defined(Q_OS_IOS)
-        item->setToolTip(id);
-#endif
-        item->setData(Qt::UserRole, id);
-        item->setData(Qt::UserRole + 1, name);
-        if (list_->currentRow() < 0) list_->setCurrentRow(0);
-    };
-    connect(agent_, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered, this, add);
+    connect(agent_, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered, this, &ScanDialog::add);
     connect(agent_, &QBluetoothDeviceDiscoveryAgent::deviceUpdated, this,
-            [add](const QBluetoothDeviceInfo& info, QBluetoothDeviceInfo::Fields) { add(info); });
+            [this](const QBluetoothDeviceInfo& info, QBluetoothDeviceInfo::Fields) { add(info); });
     connect(agent_, &QBluetoothDeviceDiscoveryAgent::finished, this, &ScanDialog::finished);
     connect(agent_, &QBluetoothDeviceDiscoveryAgent::canceled, this, &ScanDialog::finished);
     connect(agent_, &QBluetoothDeviceDiscoveryAgent::errorOccurred, this, [this](QBluetoothDeviceDiscoveryAgent::Error error) {
@@ -665,7 +657,24 @@ void ScanDialog::scan() {
     });
 }
 
+void ScanDialog::add(const QBluetoothDeviceInfo& info) {
+    if (!is_bridge(info)) return;
+    const QString id = id_of(info);
+    for (int i = 0; i < list_->count(); ++i)
+        if (list_->item(i)->data(Qt::UserRole).toString() == id) return;
+    const QString name = info.name().isEmpty() ? id : info.name();
+    auto* item = new QListWidgetItem(name, list_);
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_IOS)
+    item->setToolTip(id);
+#endif
+    item->setData(Qt::UserRole, id);
+    item->setData(Qt::UserRole + 1, name);
+    if (list_->currentRow() < 0) list_->setCurrentRow(0);
+}
+
 void ScanDialog::finished() {
+    // What the agent knows by the end (names and services can arrive after a device is first reported).
+    for (const auto& info : agent_->discoveredDevices()) add(info);
     again_->setEnabled(true);
     status_->setText(list_->count() == 0 ? tr("No bridges found. Is the hotspot on and close by?")
                      : list_->count() == 1 ? tr("Found 1 bridge.")
