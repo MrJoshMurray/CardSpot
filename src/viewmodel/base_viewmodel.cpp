@@ -386,9 +386,12 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
                 const std::string info = call.text.empty() ? "RIC " + std::to_string(call.dst_id) : call.text;
                 heard_info_subjects_[row].set(info.c_str());
                 heard_when_subjects_[row].set(ago_text(call.ended).c_str());
+                heard_flag_subjects_[row].set("");
                 continue;
             }
             heard_src_subjects_[row].set(call.src.c_str());
+            const auto country = model::callsign_country(call.src);
+            heard_flag_subjects_[row].set(country.flag ? country.flag : "");
             // The caller's first name, cut short so the rest of the row still fits.
             std::string name = call.name.substr(0, 10);
             if (!name.empty()) name += "  ";
@@ -401,6 +404,7 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
             heard_src_subjects_[row].set("");
             heard_info_subjects_[row].set("");
             heard_when_subjects_[row].set("");
+            heard_flag_subjects_[row].set("");
         }
     }
     heard_empty_subject_.set(status.heard.empty() ? "No calls heard yet" : "");

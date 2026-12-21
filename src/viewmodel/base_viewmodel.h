@@ -62,6 +62,8 @@ public:
     lv_subject_t* heard_src_subject(int row) { return heard_src_subjects_[row].native(); }
     lv_subject_t* heard_info_subject(int row) { return heard_info_subjects_[row].native(); }
     lv_subject_t* heard_when_subject(int row) { return heard_when_subjects_[row].native(); }
+    // The caller's flag (a file under images/flags), or "".
+    lv_subject_t* heard_flag_subject(int row) { return heard_flag_subjects_[row].native(); }
     lv_subject_t* heard_empty_subject() { return heard_empty_subject_.native(); }
 
     // Log and Info pages
@@ -153,6 +155,7 @@ private:
     std::array<reactive::StringSubject<16>, kHeardRows> heard_src_subjects_;
     std::array<reactive::StringSubject<64>, kHeardRows> heard_info_subjects_;
     std::array<reactive::StringSubject<16>, kHeardRows> heard_when_subjects_;
+    std::array<reactive::StringSubject<16>, kHeardRows> heard_flag_subjects_;
     reactive::StringSubject<48> heard_empty_subject_;
 
     reactive::StringSubject<1024> log_subject_;
