@@ -81,9 +81,12 @@ jobs:
 
       - name: Check it starts (demo mode, with a screenshot)
         run: |
-          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
-          build/desktop/CardSpot.app/Contents/MacOS/CardSpot --demo --snapshot "$RUNNER_TEMP/cardspot-mac.png" --snapshot-after 6 &
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME/Library/Application Support/CardSpot"
+          cp tools/demo/settings.conf "$HOME/Library/Application Support/CardSpot/"
+          build/desktop/CardSpot.app/Contents/MacOS/CardSpot --demo --snapshot "$RUNNER_TEMP/cardspot-mac.png" --snapshot-after 12 &
           pid=$!
+          # The whole screen too, for the window as macOS frames it.
+          sleep 8; screencapture -x "$RUNNER_TEMP/cardspot-mac-screen.png" || true
           for i in $(seq 1 30); do kill -0 $pid 2>/dev/null || break; sleep 1; done
           kill $pid 2>/dev/null || true
           ls -l "$RUNNER_TEMP/cardspot-mac.png"
@@ -106,6 +109,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CardSpot-macOS-screenshot-${{ github.sha }}
-          path: ${{ runner.temp }}/cardspot-mac.png
+          path: ${{ runner.temp }}/cardspot-mac*.png
           if-no-files-found: ignore
           retention-days: 7
