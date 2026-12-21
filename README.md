@@ -9,8 +9,8 @@ hotspot: your handheld talks to the hat over the air, and CardSpot links it to t
 
 It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host), [P25Gateway](https://github.com/g4klx/P25Clients) and
 [DAPNETGateway](https://github.com/g4klx/DAPNETGateway) inside the app, so there is nothing else to install or set up.
-The hotspot runs while the app is open and stops when you exit. It also runs on a Linux desktop: see
-[On a Linux desktop](#on-a-linux-desktop).
+The hotspot runs while the app is open and stops when you exit. It also runs on a Linux or Mac desktop: see
+[On a Linux or Mac desktop](#on-a-linux-or-mac-desktop).
 
 You need a valid amateur radio licence to transmit!
 
@@ -210,9 +210,9 @@ Everything lives in `~/.config/cardspot/`:
 - **`hotspot.log`**: every line from the Log page, with the date, so calls can be looked back on. At 1 MB it moves to
   `hotspot.log.1` and a new one starts.
 
-## On a Linux desktop
+## On a Linux or Mac desktop
 
-CardSpot also runs as an ordinary desktop app on Linux, with the hat and bridge (or any MMDVM modem that shows up as a
+CardSpot also runs as an ordinary desktop app on Linux and macOS, with the hat and bridge (or any MMDVM modem that shows up as a
 USB serial port) plugged into the computer. It runs the same hotspot code as the Cardputer, with a normal window,
 menus and a Preferences dialog in place of the Cardputer's screen and keys. A macOS version is on the way.
 
@@ -223,6 +223,15 @@ menus and a Preferences dialog in place of the Cardputer's screen and keys. A ma
 install it with `sudo apt install ./cardspot-desktop_*.deb`. It adds CardSpot to the applications menu and installs
 the same udev rule as the Cardputer package, so the modem opens without root. Then open **Edit → Preferences**,
 fill in the Station and DMR tabs, and the hotspot starts.
+
+**Mac.** The same workflow builds `CardSpot-0.1.0-arm64.dmg` for Apple Silicon Macs (M1 or later) on macOS 13 or later.
+Open it and drag CardSpot to Applications. It is not notarised by Apple, so the first time macOS refuses to open
+it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** beside CardSpot. (Before
+macOS 15, right-clicking CardSpot and choosing **Open** does the same.) The first time the bridge is plugged in, a Mac laptop asks
+whether to allow the accessory to connect: click **Allow**. The modem shows up as `/dev/cu.usbmodem…`, which
+Automatic finds; settings live in
+`~/Library/Application Support/CardSpot`. The shortcuts below use Cmd in place of Ctrl, except
+that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 
 **Settings.** The desktop app keeps its files in `~/.config/cardspot`, laid out exactly as on the Cardputer (see
 [Files](#files)), so a `settings.conf` copied from the Cardputer works unchanged.

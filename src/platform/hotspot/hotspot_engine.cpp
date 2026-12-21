@@ -393,6 +393,23 @@ std::vector<ModemPort> Engine::find_modems() {
     std::vector<ModemPort> ports;
     std::error_code ec;
 
+#if defined(__APPLE__)
+    // macOS: USB serial ports appear as /dev/cu.usbmodem<serial> (CDC ACM, such as the ESP32-S3 bridge or an STM32
+    // modem) or /dev/cu.usbserial-<serial> (a USB-to-serial chip). The cu. device opens without waiting for carrier.
+    for (const auto& entry : std::filesystem::directory_iterator("/dev", ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("cu.usbmodem", 0) == 0 || name.rfind("cu.usbserial", 0) == 0) {
+            ports.push_back({entry.path().string(), name.substr(3)});
+        }
+    }
+    std::sort(ports.begin(), ports.end(), [](const ModemPort& a, const ModemPort& b) { return a.path < b.path; });
+    // CDC ACM (usbmodem) first: the bridge and native USB modems.
+    std::stable_sort(ports.begin(), ports.end(), [](const ModemPort& a, const ModemPort& b) {
+        return contains(a.path, "usbmodem") && !contains(b.path, "usbmodem");
+    });
+    return ports;
+#endif
+
     const std::filesystem::path by_id("/dev/serial/by-id");
     if (std::filesystem::is_directory(by_id, ec)) {
         for (const auto& entry : std::filesystem::directory_iterator(by_id, ec)) {

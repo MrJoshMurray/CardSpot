@@ -26,9 +26,11 @@
 #include <QRegularExpressionValidator>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 namespace desktop {
@@ -111,6 +113,15 @@ PreferencesDialog::PreferencesDialog(const hotspot::Settings& settings, const QS
     for (auto* box : findChildren<QCheckBox*>()) connect(box, &QCheckBox::toggled, this, [this] { update_enabled(); update_problem(); });
     for (auto* edit : findChildren<QLineEdit*>()) connect(edit, &QLineEdit::textChanged, this, [this] { update_problem(); });
     for (auto* box : findChildren<QDoubleSpinBox*>()) connect(box, &QDoubleSpinBox::valueChanged, this, [this] { update_problem(); });
+    // Wide enough for the longest thing a box can show ("None", "65535"): macOS's size hints leave the special text
+    // out and clip it.
+    for (auto* box : findChildren<QSpinBox*>()) {
+        const QFontMetrics metrics(box->font());
+        const QString longest = box->prefix() + QString::number(box->maximum()) + box->suffix();
+        const int text = std::max(metrics.horizontalAdvance(box->specialValueText()), metrics.horizontalAdvance(longest));
+        const int wanted = text + metrics.horizontalAdvance(QLatin1Char('0')) * 2 + box->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 16;
+        if (box->minimumWidth() < wanted) box->setMinimumWidth(wanted);
+    }
     update_enabled();
     update_problem();
     resize(sizeHint().expandedTo(QSize(520, 0)));

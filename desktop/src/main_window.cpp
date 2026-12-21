@@ -28,6 +28,9 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenuBar>
+#include <QPainter>
+#include <QPixmap>
+#include <QPolygonF>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -39,9 +42,11 @@
 #include <QTableView>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -54,6 +59,36 @@ enum InfoRow { InfoModem, InfoFirmware, InfoLogin, InfoFrequency, InfoDmr, InfoP
 
 QIcon themed_icon(const char* name, QStyle::StandardPixmap fallback, const QWidget* widget) {
     return QIcon::fromTheme(QString::fromLatin1(name), widget->style()->standardIcon(fallback));
+}
+
+// Start and stop, drawn here for macOS and for desktops with no icon theme. The style's own media
+// icons there are outlines that look like an empty check box.
+QIcon media_icon(bool stop) {
+    const char* name = stop ? "media-playback-stop" : "media-playback-start";
+#if !defined(Q_OS_MACOS)   // Qt 6.7+ on macOS maps theme names to SF Symbols, whose stop is the same outline
+    if (QIcon::hasThemeIcon(QString::fromLatin1(name))) return QIcon::fromTheme(QString::fromLatin1(name));
+#else
+    Q_UNUSED(name);
+#endif
+    QIcon icon;
+    for (int size : {16, 22, 32, 44, 64}) {
+        QPixmap pixmap(size, size);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(stop ? QColor(0xC0, 0x39, 0x2B) : QColor(0x1E, 0x9E, 0x5A));   // red stop, green start
+        const qreal m = size * 0.2;
+        if (stop) {
+            painter.drawRoundedRect(QRectF(m, m, size - 2 * m, size - 2 * m), size * 0.08, size * 0.08);
+        } else {
+            QPolygonF triangle;
+            triangle << QPointF(m * 1.2, m) << QPointF(size - m, size / 2.0) << QPointF(m * 1.2, size - m);
+            painter.drawPolygon(triangle);
+        }
+        icon.addPixmap(pixmap);
+    }
+    return icon;
 }
 
 // An icon from the desktop's theme, or none (macOS has no icon theme, and its menus and toolbars are usually text).
@@ -167,7 +202,11 @@ void MainWindow::build_actions() {
     connect(start_action_, &QAction::triggered, this, &MainWindow::toggle_hotspot);
 
     mode_action_ = new QAction(this);
+#if defined(Q_OS_MACOS)
+    mode_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));   // Cmd+M is Minimise on a Mac
+#else
     mode_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
+#endif
     connect(mode_action_, &QAction::triggered, this, &MainWindow::switch_mode);
 
     // The toolbar's DMR | P25 pair: the mode on air shows pressed in (both, when they share a frequency).
@@ -258,6 +297,17 @@ void MainWindow::build_toolbar() {
     toolbar->addWidget(mode_label);
     toolbar->addAction(dmr_action_);
     toolbar->addAction(p25_action_);
+#if defined(Q_OS_MACOS)
+    // macOS draws a checked toolbar button greyed out, as if disabled: mark the current mode plainly instead.
+    for (QAction* mode : {dmr_action_, p25_action_}) {
+        if (auto* button = qobject_cast<QToolButton*>(toolbar->widgetForAction(mode))) {
+            button->setStyleSheet(QStringLiteral(
+                "QToolButton { padding: 3px 10px; border: 1px solid transparent; border-radius: 5px; }"
+                "QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); }"
+                "QToolButton:hover:!checked { border-color: palette(mid); }"));
+        }
+    }
+#endif
     toolbar->addSeparator();
     toolbar->addAction(preferences_action_);
 }
@@ -287,6 +337,13 @@ void MainWindow::build_central() {
     heard_view_->setColumnWidth(HeardModel::Duration, digit * 8);
     heard_view_->setColumnWidth(HeardModel::Ber, digit * 6);
     heard_view_->setColumnWidth(HeardModel::Loss, digit * 6);
+    // Never narrower than the column's title, or than "Network" in Source (macOS's fonts run wider).
+    for (int column = 0; column < heard_->columnCount(); ++column) {
+        const QString title = heard_->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString();
+        int wanted = heard_view_->horizontalHeader()->fontMetrics().horizontalAdvance(title) + digit * 3;
+        if (column == HeardModel::Source) wanted = std::max(wanted, heard_view_->fontMetrics().horizontalAdvance(tr("Network")) + digit * 3);
+        if (heard_view_->columnWidth(column) < wanted) heard_view_->setColumnWidth(column, wanted);
+    }
     heard_view_->horizontalHeader()->setStretchLastSection(false);
     heard_view_->horizontalHeader()->setSectionResizeMode(HeardModel::Country, QHeaderView::Stretch);
     pages_view_->setColumnWidth(HeardModel::PageTime, digit * 10);
@@ -492,8 +549,7 @@ void MainWindow::refresh(bool full) {
 
     const bool started = engine_.started();
     start_action_->setText(started ? tr("&Stop") : tr("&Start"));
-    start_action_->setIcon(started ? themed_icon("media-playback-stop", QStyle::SP_MediaStop, this)
-                                   : themed_icon("media-playback-start", QStyle::SP_MediaPlay, this));
+    start_action_->setIcon(media_icon(started));
     start_action_->setToolTip(started ? tr("Stop the hotspot") : tr("Start the hotspot"));
     const bool dmr_only = settings_.dmr_enabled && !settings_.p25_enabled;
     mode_action_->setText(dmr_only ? tr("Switch to &P25") : tr("Switch to &DMR"));

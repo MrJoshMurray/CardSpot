@@ -116,11 +116,57 @@ qt_add_resources(cardspot-desktop images
     BASE "${CARDSPOT_ROOT}/assets/images"
     FILES ${FLAG_FILES} "${CARDSPOT_ROOT}/assets/images/cardspot.png")
 
+# macOS: a CardSpot.app bundle with the icon, the DMR ID list and the P25 voice prompts inside it. Bundle Qt into it
+# with macdeployqt afterwards (see .github/workflows/build-desktop.yml).
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(cardspot-desktop PRIVATE src/mac_activity.mm)
+    target_link_libraries(cardspot-desktop PRIVATE "-framework Foundation")
+    set_target_properties(cardspot-desktop PROPERTIES
+        OUTPUT_NAME "CardSpot"
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/Info.plist.in"
+        MACOSX_BUNDLE_BUNDLE_NAME "CardSpot"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.mrjoshmurray.cardspot"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_ICON_FILE "CardSpot.icns")
+    find_program(ICONUTIL iconutil)
+    find_program(SIPS sips)
+    if(ICONUTIL AND SIPS)
+        # The app icon, made from the 256 px PNG: iconutil wants a folder of standard sizes.
+        set(iconset "${CMAKE_CURRENT_BINARY_DIR}/CardSpot.iconset")
+        set(icns "${CMAKE_CURRENT_BINARY_DIR}/CardSpot.icns")
+        set(png "${CARDSPOT_ROOT}/assets/images/cardspot.png")
+        add_custom_command(OUTPUT "${icns}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${iconset}"
+            COMMAND ${SIPS} -z 16 16 "${png}" --out "${iconset}/icon_16x16.png" > /dev/null
+            COMMAND ${SIPS} -z 32 32 "${png}" --out "${iconset}/icon_16x16@2x.png" > /dev/null
+            COMMAND ${SIPS} -z 32 32 "${png}" --out "${iconset}/icon_32x32.png" > /dev/null
+            COMMAND ${SIPS} -z 64 64 "${png}" --out "${iconset}/icon_32x32@2x.png" > /dev/null
+            COMMAND ${SIPS} -z 128 128 "${png}" --out "${iconset}/icon_128x128.png" > /dev/null
+            COMMAND ${SIPS} -z 256 256 "${png}" --out "${iconset}/icon_128x128@2x.png" > /dev/null
+            COMMAND ${SIPS} -z 256 256 "${png}" --out "${iconset}/icon_256x256.png" > /dev/null
+            COMMAND ${ICONUTIL} -c icns "${iconset}" -o "${icns}"
+            DEPENDS "${png}"
+            VERBATIM)
+        target_sources(cardspot-desktop PRIVATE "${icns}")
+        set_source_files_properties("${icns}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    endif()
+    add_custom_command(TARGET cardspot-desktop POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:cardspot-desktop>/Resources/data"
+        COMMAND ${CMAKE_COMMAND} -E copy "${CARDSPOT_ROOT}/assets/data/DMRIds.dat"
+                "$<TARGET_BUNDLE_CONTENT_DIR:cardspot-desktop>/Resources/data/DMRIds.dat"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CARDSPOT_ROOT}/assets/data/P25Audio"
+                "$<TARGET_BUNDLE_CONTENT_DIR:cardspot-desktop>/Resources/data/P25Audio"
+        VERBATIM)
+endif()
+
 include(GNUInstallDirs)
-install(TARGETS cardspot-desktop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES "${CARDSPOT_ROOT}/assets/data/DMRIds.dat" DESTINATION ${CMAKE_INSTALL_DATADIR}/cardspot/data)
-install(DIRECTORY "${CARDSPOT_ROOT}/assets/data/P25Audio" DESTINATION ${CMAKE_INSTALL_DATADIR}/cardspot/data)
+install(TARGETS cardspot-desktop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES "${CARDSPOT_ROOT}/assets/data/DMRIds.dat" DESTINATION ${CMAKE_INSTALL_DATADIR}/cardspot/data)
+    install(DIRECTORY "${CARDSPOT_ROOT}/assets/data/P25Audio" DESTINATION ${CMAKE_INSTALL_DATADIR}/cardspot/data)
     install(FILES packaging/cardspot-desktop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES "${CARDSPOT_ROOT}/assets/images/cardspot.png"
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps RENAME cardspot-desktop.png)
