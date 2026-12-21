@@ -1,6 +1,6 @@
 # Levelling DMR network audio on MMDVM hotspots without decoding
 
-Josh Murray (M0JMO) and Claude · 20-Dec-2026 · [PDF version](dmr-levelling-paper.pdf)
+Josh Murray (M0JMO) and Claude · 20-Dec-2026, updated 21-Dec-2026 · [PDF version](dmr-levelling-paper.pdf)
 
 ## Executive summary
 
@@ -161,13 +161,13 @@ if (fid == FID_ETSI || fid == FID_DMRA) {
 
 With the setting off, `process()` still measures the level for the log, but writes nothing back, so bursts are bit-identical.
 
-### Tuning constants (as shipped for on-air testing)
+### Tuning constants (as shipped, 21-Dec-2026)
 
 ```cpp
 const float TARGET_LEVEL  = 5.5F;    // aim at the quieter end of real callers
 const float STRENGTH      = 1.2F;    // encoder gamma rises ~7.2 dB/unit, not 6
 const float MAX_BOOST     = 1.0F;    // +6 dB at most
-const float MAX_CUT       = 4.0F;    // -24 dB at most
+const float MAX_CUT       = 6.0F;    // -36 dB at most (-24 dB until 21-Dec)
 const float PEAK_CEILING  = 10.0F;   // a boost never takes a frame above this
 const float SPEECH_FLOOR  = 4.0F;    // below this a frame is background
 const unsigned int SETTLE_FRAMES = 25U;  // 0.5 s
@@ -297,19 +297,22 @@ The 5–7 dB left over is mostly the difference between voices: at the same mean
 
 ### On air
 
-We ran the hotspot on BrandMeister for an afternoon on 20-Dec-2026, with three tunings in turn. Josh’s listening notes and the logs agreed on each:
+We ran the hotspot on BrandMeister for an afternoon on 20-Dec-2026, with three tunings in turn, then deepened the cut limit the next morning. Josh’s listening notes and the logs agreed on each:
 
 | Tuning | Target | Boost / cut limits | What we heard | What the log showed |
 | --- | --- | --- | --- | --- |
 | First guess | 8.0 | +12 / −18 dB | No more swings between overs, but some clipping | Most callers at level 5.2–6.5, so nearly everyone got the full +12 dB |
 | Mid-traffic | 6.5 | +9 / −18 dB, peak ceiling 11 | Better, but the radio still had to stay low | Most corrections were boosts |
 | Small boosts, bigger cuts | 5.5 | +6 / −24 dB, peak ceiling 10 | Even, comfortable; a loud caller quietened naturally within a second | 92 overs from about 40 callers: most cut by 2–8 dB, loud regulars by 15–20 dB |
+| Deeper cuts (21-Dec) | 5.5 | +6 / −36 dB, peak ceiling 10 | One very loud caller (M9KKB) still stood out under the −24 dB limit | M9KKB’s level climbed to 11.0 and every over from 10:15 sat at −24.1 dB; SQ2SLY (8.5–9.2) also at the limit |
 
 ![Loud callers were pulled down to within a few dB of the rest ](onair-levelling.png)
 
 *hotspot.log on the Cardputer, 20-Dec-2026 · one over per caller, the longest settled one · loudness estimated as 7.2 dB per unit of level*
 
-In the 31 minutes from 13:49 to 14:20, under the final tuning, only one caller hit the +6 dB boost cap (HP8DPD, two sub-second overs), and only one hit the −24 dB floor (KC2ZKF, two short overs). There were no FEC, network or modem errors. CardSpot used 3–4% of one CM0 core in total, with no visible difference between talk and silence.
+In the 31 minutes from 13:49 to 14:20, under the 20-Dec tuning, only one caller hit the +6 dB boost cap (HP8DPD, two sub-second overs), and only one hit the −24 dB floor (KC2ZKF, two short overs). There were no FEC, network or modem errors. CardSpot used 3–4% of one CM0 core in total, with no visible difference between talk and silence.
+
+On the morning of 21-Dec-2026, Josh heard M9KKB still sounding loud. The log showed why. His measured level climbed from 7.0 to 11.0 over the morning against a target of 5.5. The level is taken from the incoming stream, so this was the caller getting louder, not the leveller drifting. A level of 11.0 needs about 33 dB of cut, so every over from 10:15 sat at the −24 dB limit and he stayed about 9 dB hotter than everyone else. SQ2SLY, at 8.5 to 9.2, was pinned there too. We raised the limit to −36 dB, which covers a level of 11 with room to spare and leaves callers below about level 9 untouched. A caller that loud is probably distorting at source as well, and turning them down doesn’t fix that.
 
 ## Limitations and future work
 
