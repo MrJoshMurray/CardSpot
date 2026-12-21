@@ -6,6 +6,8 @@
 
 #include "preferences_dialog.h"
 
+#include "ble_modem.h"
+
 #include "hotspot/hotspot_engine.h"
 #include "p25_talkgroups.h"
 #include "settings_form.h"
@@ -296,16 +298,27 @@ QWidget* PreferencesDialog::build_modem() {
     modem_->setInsertPolicy(QComboBox::NoInsert);
     modem_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* refresh = new QPushButton(tr("&Refresh"), page);
-    connect(refresh, &QPushButton::clicked, this, [this] { refresh_modems(modem_->currentText()); });
+    connect(refresh, &QPushButton::clicked, this, [this] { refresh_modems(current_modem()); });
+    auto* bluetooth = new QPushButton(tr("&Bluetooth\u2026"), page);
+    bluetooth->setToolTip(tr("Use the hotspot's bridge over Bluetooth LE"));
+    connect(bluetooth, &QPushButton::clicked, this, [this] {
+        ble::ScanDialog scan(this);
+        if (scan.exec() != QDialog::Accepted || scan.selected_id().isEmpty()) return;
+        ble::remember(scan.selected_id(), scan.selected_name());
+        refresh_modems(ble::setting_for(scan.selected_id()));
+    });
     auto* row = new QHBoxLayout;
     row->addWidget(modem_, 1);
     row->addWidget(refresh);
+    row->addWidget(bluetooth);
     form->addRow(tr("Port:"), row);
 #if defined(Q_OS_MACOS)
-    form->addRow(note(tr("Automatic picks the first USB modem (/dev/cu.usbmodem\u2026)."), page));
+    form->addRow(note(tr("Automatic picks the first USB modem (/dev/cu.usbmodem\u2026). "
+                         "Bluetooth finds the ESP32-S3 bridge nearby."), page));
 #else
     form->addRow(note(tr("Automatic picks the ESP32-S3 bridge if it is plugged in, otherwise the first USB modem. "
-                         "You need to be in the dialout group, or have CardSpot's udev rule installed."), page));
+                         "You need to be in the dialout group, or have CardSpot's udev rule installed. "
+                         "Bluetooth finds the bridge nearby."), page));
 #endif
 
     rx_offset_ = offset_box(page);
@@ -334,6 +347,14 @@ QWidget* PreferencesDialog::build_modem() {
     return page;
 }
 
+// The modem setting the combo box shows: an item's own setting, or what was typed.
+QString PreferencesDialog::current_modem() const {
+    const int index = modem_->currentIndex();
+    const QString text = modem_->currentText().trimmed();
+    if (index >= 0 && text == modem_->itemText(index)) return modem_->itemData(index).toString();
+    return text.isEmpty() ? QStringLiteral("auto") : text;
+}
+
 void PreferencesDialog::refresh_modems(const QString& keep) {
     modem_->clear();
     modem_->addItem(tr("Automatic"), QStringLiteral("auto"));
@@ -341,6 +362,8 @@ void PreferencesDialog::refresh_modems(const QString& keep) {
         modem_->addItem(QStringLiteral("%1  (%2)").arg(QString::fromStdString(port.label), QString::fromStdString(port.path)),
                         QString::fromStdString(port.path));
     }
+    for (const auto& [id, name] : ble::known_devices())
+        modem_->addItem(tr("Bluetooth: %1").arg(name.isEmpty() ? id : name), ble::setting_for(id));
     const int found = modem_->findData(keep);
     if (keep.isEmpty() || keep == QLatin1String("auto")) modem_->setCurrentIndex(0);
     else if (found >= 0) modem_->setCurrentIndex(found);
@@ -443,10 +466,7 @@ hotspot::Settings PreferencesDialog::settings() const {
     s.dapnet_port = static_cast<uint16_t>(dapnet_port_->value());
 
     {
-        const int index = modem_->currentIndex();
-        const QString text = modem_->currentText().trimmed();
-        if (index >= 0 && text == modem_->itemText(index)) s.modem_port = modem_->itemData(index).toString().toStdString();
-        else s.modem_port = text.isEmpty() ? std::string("auto") : text.toStdString();
+        s.modem_port = current_modem().toStdString();
     }
     s.rx_offset_hz = rx_offset_->value();
     s.tx_offset_hz = tx_offset_->value();

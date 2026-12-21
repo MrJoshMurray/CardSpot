@@ -26,6 +26,8 @@
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>CardSpot can reach the hotspot's modem over Bluetooth.</string>
     <key>NSAppSleepDisabled</key>
     <true/>
     <key>NSHighResolutionCapable</key>

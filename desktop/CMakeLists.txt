@@ -26,7 +26,7 @@ endif()
 set(CARDSPOT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 cmake_path(NORMAL_PATH CARDSPOT_ROOT)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Bluetooth)
 find_package(Threads REQUIRED)
 
 # nlohmann/json (header only): the system's if there is one, otherwise fetched.
@@ -93,15 +93,16 @@ target_link_libraries(cardspot_engine PUBLIC mmdvmhost p25gateway dapnetgateway 
 # ----------------------------------------------------------------------------------------------------------------
 # The desktop app.
 # ----------------------------------------------------------------------------------------------------------------
-add_executable(cardspot-desktop
+qt_add_executable(cardspot-desktop
     src/main.cpp
     src/app_paths.cpp
+    src/ble_modem.cpp
     src/main_window.cpp
     src/now_panel.cpp
     src/heard_model.cpp
     src/preferences_dialog.cpp
     src/status_light.cpp)
-target_link_libraries(cardspot-desktop PRIVATE cardspot_engine Qt6::Widgets)
+target_link_libraries(cardspot-desktop PRIVATE cardspot_engine Qt6::Widgets Qt6::Bluetooth)
 target_compile_definitions(cardspot-desktop PRIVATE
     CARDSPOT_SOURCE_ASSETS="${CARDSPOT_ROOT}/assets"
     CARDSPOT_INSTALL_DATADIR="${CMAKE_INSTALL_PREFIX}/share/cardspot")
@@ -120,6 +121,14 @@ qt_add_resources(cardspot-desktop images
 # with macdeployqt afterwards (see .github/workflows/build-desktop.yml).
 if(APPLE)
     enable_language(OBJCXX)
+    # Qt asks macOS for Bluetooth through a static permission plugin. qt_add_executable links it when the Info.plist
+    # has NSBluetoothAlwaysUsageDescription; link it by name as well, in case that check misses. Without it Qt reports
+    # Bluetooth as refused and macOS never shows its prompt.
+    if(TARGET Qt6::QDarwinBluetoothPermissionPlugin)
+        target_link_libraries(cardspot-desktop PRIVATE Qt6::QDarwinBluetoothPermissionPlugin)
+    else()
+        message(WARNING "Qt6::QDarwinBluetoothPermissionPlugin not found: Bluetooth will be refused on macOS")
+    endif()
     target_sources(cardspot-desktop PRIVATE src/mac_activity.mm)
     target_link_libraries(cardspot-desktop PRIVATE "-framework Foundation")
     set_target_properties(cardspot-desktop PROPERTIES
@@ -186,8 +195,8 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 # 26.04 calls them libqt6*6 again, and either will do (Qt 6 keeps working with newer 6.x releases).
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS
-    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), curl")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation")   # Arial-compatible, if Arial itself is not installed
+    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), libqt6bluetooth6t64 (>= 6.4) | libqt6bluetooth6 (>= 6.4), curl")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation, bluez")   # Arial-compatible fonts; Bluetooth LE modems
 set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "DMR, P25 and POCSAG hotspot for an MMDVM modem\n CardSpot runs MMDVMHost, P25Gateway and DAPNETGateway (by Jonathan Naylor G4KLX)\n in one desktop app, for an MMDVM hat or modem plugged in over USB.")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")

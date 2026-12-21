@@ -233,6 +233,13 @@ Automatic finds; settings live in
 `~/Library/Application Support/CardSpot`. The shortcuts below use Cmd in place of Ctrl, except
 that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 
+**Bluetooth.** Marrold's bridge also offers the modem over Bluetooth LE, so the hotspot needn't be plugged in. In
+**Preferences → Modem**, click **Bluetooth…**, pick `ESP32-S3-BRIDGE-xxxx` from the list and click **Use**. On Linux, pair
+the bridge first in **System Settings → Bluetooth** (passkey `123456` unless it has been changed); a Mac asks
+for the passkey itself the first time. The bridge then appears in the
+Port list as *Bluetooth: ESP32-S3-BRIDGE-xxxx*, and CardSpot reconnects by itself if the link drops. On Linux this
+needs BlueZ (the `bluez` package, which desktops install anyway); a Mac asks once whether CardSpot may use Bluetooth.
+
 **Settings.** The desktop app keeps its files in `~/.config/cardspot`, laid out exactly as on the Cardputer (see
 [Files](#files)), so a `settings.conf` copied from the Cardputer works unchanged.
 
@@ -248,7 +255,7 @@ that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 **Build it yourself.** You need Qt 6.4 or later, CMake and a C++17 compiler:
 
 ```sh
-sudo apt install qt6-base-dev libgl-dev nlohmann-json3-dev cmake ninja-build g++
+sudo apt install qt6-base-dev qt6-connectivity-dev libgl-dev nlohmann-json3-dev cmake ninja-build g++
 cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/desktop
 ./build/desktop/cardspot-desktop          # --demo shows invented activity

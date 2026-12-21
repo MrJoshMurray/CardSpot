@@ -22,7 +22,7 @@ jobs:
       - name: Install Qt 6, CMake and Ninja
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qt6-base-dev libgl-dev nlohmann-json3-dev ninja-build dpkg-dev
+          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-connectivity-dev libgl-dev nlohmann-json3-dev ninja-build dpkg-dev
 
       - name: Build
         run: |
@@ -74,6 +74,7 @@ jobs:
           find . -type d -empty -delete
           ls -R .
           cd -
+          /usr/libexec/PlistBuddy -c 'Print :NSBluetoothAlwaysUsageDescription' build/desktop/CardSpot.app/Contents/Info.plist
           codesign --force --deep --sign - build/desktop/CardSpot.app
           codesign --verify --deep --strict build/desktop/CardSpot.app
           otool -L build/desktop/CardSpot.app/Contents/MacOS/CardSpot
