@@ -12,6 +12,8 @@
 #include "p25_talkgroups.h"
 #include "settings_form.h"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -334,6 +336,14 @@ QWidget* PreferencesDialog::build_modem() {
     level->addWidget(tx_level_, 1);
     level->addWidget(tx_level_value_);
     form->addRow(tr("TX level:"), level);
+
+    oled_rotate_ = new QComboBox(page);
+    oled_rotate_->addItem(tr("As set on the bridge"), -1);
+    oled_rotate_->addItem(tr("Normal"), 0);
+    oled_rotate_->addItem(tr("Upside down"), 180);
+    oled_rotate_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    form->addRow(tr("O&LED:"), oled_rotate_);
+    form->addRow(note(tr("For the ESP32-S3 bridge: sent to it each time the hotspot starts."), page));
     return page;
 }
 
@@ -404,6 +414,7 @@ void PreferencesDialog::load(const hotspot::Settings& s) {
     tx_offset_->setValue(s.tx_offset_hz);
     tx_level_->setValue(s.tx_level);
     tx_level_value_->setText(QStringLiteral("%1%").arg(s.tx_level));
+    oled_rotate_->setCurrentIndex(std::max(0, oled_rotate_->findData(s.oled_rotate)));
 }
 
 hotspot::Settings PreferencesDialog::settings() const {
@@ -460,6 +471,7 @@ hotspot::Settings PreferencesDialog::settings() const {
     s.rx_offset_hz = rx_offset_->value();
     s.tx_offset_hz = tx_offset_->value();
     s.tx_level = tx_level_->value();
+    s.oled_rotate = oled_rotate_->currentData().toInt();
     return s;
 }
 
