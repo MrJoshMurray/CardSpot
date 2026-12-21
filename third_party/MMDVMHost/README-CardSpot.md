@@ -19,6 +19,7 @@ untouched import.
 | `DMRDirectNetwork.cpp` | Logs in as soon as the network opens, instead of after the first 10 s retry interval. |
 | `GitVersion.h` | Added: the upstream commit, which the Makefile would normally generate. |
 | `DMRVoiceLeveller.h/.cpp` | Added: Normalise gain. Re-picks the AMBE+2 gain index of each network voice frame so callers come out at a similar level, then re-applies the FEC. |
+| `AMBESpectrum.h/.cpp`, `AMBE2450Tables.h` | Added: reads the spectral shape of AMBE+2 frames (parameter decode after mbelib, ISC licence) to estimate loudness for the Normalise gain log. No audio is decoded. |
 | `DMRSlot.h/.cpp` | Runs each network voice burst through the leveller after `regenerateDMR()`, and logs each caller's level and gain at the end of an over. |
 
 `../compat/mbedtls/sha256.h` stands in for the one mbedTLS call `DMRDirectNetwork.cpp` makes.

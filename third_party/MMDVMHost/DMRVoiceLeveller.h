@@ -15,6 +15,8 @@
 #if !defined(DMRVoiceLeveller_H)
 #define	DMRVoiceLeveller_H
 
+#include "AMBESpectrum.h"
+
 #include <unordered_map>
 
 // CardSpot: evens out the loudness of DMR network callers without decoding
@@ -52,6 +54,14 @@ public:
 	float getOffsetDB() const;
 	float getLevel() const;
 
+	// Log-only loudness study: over this transmission's speech frames, the
+	// mean gamma and the mean A-weighted and flat harmonic power (dB, from
+	// the frames' spectral shape), and how many frames went into them.
+	float getOverGamma() const;
+	float getOverWeightedDB() const;
+	float getOverFlatDB() const;
+	unsigned int getOverFrames() const;
+
 private:
 	float        m_origGamma;   // decoder gamma of the stream as received
 	float        m_newGamma;    // decoder gamma of the stream we send
@@ -60,6 +70,11 @@ private:
 	unsigned int m_speechFrames;
 	unsigned int m_srcId;
 	std::unordered_map<unsigned int, float> m_known;
+	CAMBESpectrum m_spectrum;   // reads the received stream's spectral shape
+	double       m_overGamma;
+	double       m_overWeighted;
+	double       m_overFlat;
+	unsigned int m_overFrames;
 
 	void processFrame(unsigned int& a, unsigned int& b, unsigned int& c, bool apply);
 };

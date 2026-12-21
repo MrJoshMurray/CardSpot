@@ -1089,7 +1089,7 @@ void CDMRSlot::writeEndNet(bool writeEnd)
 {
 	// CardSpot: remember the caller's level, and log it so the target can be tuned.
 	if (m_netState == RPT_NET_STATE::AUDIO && m_leveller.end())
-		LogMessage("DMR Slot %u, network voice level %.2f, gain %+.1f dB%s", m_slotNo, m_leveller.getLevel(), m_leveller.getOffsetDB(), ::DMRVoiceLevellerEnabled() ? "" : " (Normalise gain off)");
+		LogMessage("DMR Slot %u, network voice level %.2f, gain %+.1f dB%s, loudness %.1f dBA flat %.1f dB gamma %.2f over %u frames", m_slotNo, m_leveller.getLevel(), m_leveller.getOffsetDB(), ::DMRVoiceLevellerEnabled() ? "" : " (Normalise gain off)", m_leveller.getOverWeightedDB(), m_leveller.getOverFlatDB(), m_leveller.getOverGamma(), m_leveller.getOverFrames());
 
 	m_netState = RPT_NET_STATE::IDLE;
 
