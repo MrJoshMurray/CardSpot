@@ -1,0 +1,43 @@
+name: Build desktop app
+
+# Builds CardSpot for Linux desktops (the Qt app in desktop/) and keeps the amd64 .deb as a downloadable artifact.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6, CMake and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev libgl-dev nlohmann-json3-dev ninja-build dpkg-dev
+
+      - name: Build
+        run: |
+          cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build/desktop
+
+      - name: Package
+        run: |
+          cd build/desktop
+          cpack -G DEB
+          dpkg-deb -I cardspot-desktop_*.deb
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardSpot-desktop-amd64-deb-${{ github.sha }}
+          path: build/desktop/*.deb
+          if-no-files-found: error
+          retention-days: 30

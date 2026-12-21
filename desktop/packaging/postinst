@@ -1,0 +1,8 @@
+#!/bin/sh
+# Lets CardSpot open the modem without root: reload the udev rule it installs and apply it to anything plugged in.
+set -e
+if [ "$1" = "configure" ] && command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules || true
+    udevadm trigger --subsystem-match=tty || true
+fi
+exit 0
