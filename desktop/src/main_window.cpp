@@ -23,6 +23,8 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenuBar>
@@ -296,19 +298,43 @@ void MainWindow::build_central() {
     auto* dock = new QDockWidget(tr("Station"), this);
     dock->setObjectName(QStringLiteral("stationDock"));
     dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
+    // A white box like the on-air panel, top-aligned with it, holding a title and label/value rows. The titles line
+    // up with the first line of their value when a value runs to two lines.
+    dock->setTitleBarWidget(new QWidget(dock));   // no dock title bar: the box has its own heading
     auto* panel = new QWidget(dock);
-    auto* form = new QFormLayout(panel);
-    form->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
-    form->setContentsMargins(10, 6, 10, 6);
-    const char* const titles[InfoRowCount] = {QT_TR_NOOP("Modem:"), QT_TR_NOOP("Firmware:"), QT_TR_NOOP("Login:"),
-                                              QT_TR_NOOP("DMR:"), QT_TR_NOOP("P25:"), QT_TR_NOOP("DAPNET:")};
+    auto* outer = new QVBoxLayout(panel);
+    outer->setContentsMargins(0, 8, 8, 4);
+    auto* box = new QFrame(panel);
+    box->setFrameShape(QFrame::StyledPanel);
+    box->setAutoFillBackground(true);
+    box->setBackgroundRole(QPalette::Base);
+    outer->addWidget(box);
+    auto* grid = new QGridLayout(box);
+    grid->setContentsMargins(14, 12, 14, 12);
+    grid->setHorizontalSpacing(12);
+    grid->setVerticalSpacing(10);
+    auto* heading = new QLabel(tr("Station"), box);
+    QFont heading_font = heading->font();
+    heading_font.setBold(true);
+    heading_font.setPointSizeF(heading_font.pointSizeF() * 1.15);
+    heading->setFont(heading_font);
+    grid->addWidget(heading, 0, 0, 1, 2);
+    const char* const titles[InfoRowCount] = {QT_TR_NOOP("Modem"), QT_TR_NOOP("Firmware"), QT_TR_NOOP("Login"),
+                                              QT_TR_NOOP("DMR"), QT_TR_NOOP("P25"), QT_TR_NOOP("DAPNET")};
     for (int i = 0; i < InfoRowCount; ++i) {
-        info_[i] = new QLabel(panel);
+        auto* title = new QLabel(tr(titles[i]), box);
+        title->setForegroundRole(QPalette::PlaceholderText);
+        title->setAlignment(Qt::AlignRight | Qt::AlignTop);
+        info_[i] = new QLabel(box);
         info_[i]->setTextInteractionFlags(Qt::TextSelectableByMouse);
         info_[i]->setWordWrap(true);
-        info_[i]->setMinimumWidth(180);
-        form->addRow(tr(titles[i]), info_[i]);
+        info_[i]->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        info_[i]->setMinimumWidth(200);
+        grid->addWidget(title, i + 1, 0, Qt::AlignRight | Qt::AlignTop);
+        grid->addWidget(info_[i], i + 1, 1, Qt::AlignTop);
     }
+    grid->setColumnStretch(1, 1);
+    grid->setRowStretch(InfoRowCount + 1, 1);
     dock->setWidget(panel);
     addDockWidget(Qt::RightDockWidgetArea, dock);
     if (auto* view = menuBar()->findChild<QMenu*>(QStringLiteral("viewMenu"))) {
