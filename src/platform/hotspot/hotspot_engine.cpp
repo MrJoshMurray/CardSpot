@@ -608,10 +608,13 @@ void Engine::apply_log(const std::string& line) {
         status_.active = {};
         status_.problem = status_.modem_port.rfind("ble:", 0) == 0 ? kBluetoothLost : kModemLost;
     } else if (body.rfind("Bluetooth: ", 0) == 0) {
-        // The desktop app's Bluetooth LE modem link (it reports in plain words, after this prefix).
-        status_.modem = ModemState::Error;
+        // The desktop app's Bluetooth LE modem link (it reports in plain words, after this prefix): progress
+        // (looking, pairing, connected) as messages, failures as errors.
+        status_.modem = level == 'E' || level == 'F' ? ModemState::Error : ModemState::Opening;
         status_.active = {};
         status_.problem = body.substr(11);
+        if (!status_.problem.empty() && status_.problem[0] >= 'a' && status_.problem[0] <= 'z')
+            status_.problem[0] = char(status_.problem[0] - 'a' + 'A');
     } else if (contains(body, "Cannot open device") || (body.rfind("Cannot ", 0) == 0 && contains(body, "/dev/"))) {
         status_.modem = ModemState::Error;
         status_.active = {};
