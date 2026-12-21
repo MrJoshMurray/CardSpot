@@ -48,6 +48,7 @@ struct Settings {
     uint16_t dapnet_port{43434};
     int dim_screen_s{0};                       // dim the backlight after this long with no calls or keys; 0 = never
     bool normalise_gain{false};                // even out loud and quiet DMR callers (see DMRVoiceLeveller.h)
+    bool oled_rotate{false};                   // the hat's OLED upside down; sent to the ESP32-S3 bridge at each start
 };
 
 // Where P25Gateway finds what it needs.

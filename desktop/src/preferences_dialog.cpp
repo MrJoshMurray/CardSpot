@@ -310,6 +310,10 @@ QWidget* PreferencesDialog::build_modem() {
     level->addWidget(tx_level_, 1);
     level->addWidget(tx_level_value_);
     form->addRow(tr("TX level:"), level);
+
+    oled_rotate_ = new QCheckBox(tr("Turn the hat's OLED &upside down"), page);
+    form->addRow(oled_rotate_);
+    form->addRow(note(tr("For the ESP32-S3 bridge: sent to it each time the hotspot starts."), page));
     return page;
 }
 
@@ -370,6 +374,7 @@ void PreferencesDialog::load(const hotspot::Settings& s) {
     tx_offset_->setValue(s.tx_offset_hz);
     tx_level_->setValue(s.tx_level);
     tx_level_value_->setText(QStringLiteral("%1%").arg(s.tx_level));
+    oled_rotate_->setChecked(s.oled_rotate);
 }
 
 hotspot::Settings PreferencesDialog::settings() const {
@@ -429,6 +434,7 @@ hotspot::Settings PreferencesDialog::settings() const {
     s.rx_offset_hz = rx_offset_->value();
     s.tx_offset_hz = tx_offset_->value();
     s.tx_level = tx_level_->value();
+    s.oled_rotate = oled_rotate_->isChecked();
     return s;
 }
 

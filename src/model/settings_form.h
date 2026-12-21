@@ -49,6 +49,7 @@ public:
         P25TxOffset,
         DimScreen,
         NormaliseGain,
+        OledRotate,   // the hat's OLED way up (ESP32-S3 bridge only)
         RowCount,
     };
 
