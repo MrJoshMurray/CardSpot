@@ -6,7 +6,9 @@
 
 #include "preferences_dialog.h"
 
+#ifdef CARDSPOT_BLUETOOTH
 #include "ble_modem.h"
+#endif
 
 #include "hotspot/hotspot_engine.h"
 #include "p25_talkgroups.h"
@@ -299,6 +301,7 @@ QWidget* PreferencesDialog::build_modem() {
     modem_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* refresh = new QPushButton(tr("&Refresh"), page);
     connect(refresh, &QPushButton::clicked, this, [this] { refresh_modems(current_modem()); });
+#ifdef CARDSPOT_BLUETOOTH
     auto* bluetooth = new QPushButton(tr("&Bluetooth\u2026"), page);
     bluetooth->setToolTip(tr("Use the hotspot's bridge over Bluetooth LE"));
     connect(bluetooth, &QPushButton::clicked, this, [this] {
@@ -307,18 +310,20 @@ QWidget* PreferencesDialog::build_modem() {
         ble::remember(scan.selected_id(), scan.selected_name());
         refresh_modems(ble::setting_for(scan.selected_id()));
     });
+#endif
     auto* row = new QHBoxLayout;
     row->addWidget(modem_, 1);
     row->addWidget(refresh);
+#ifdef CARDSPOT_BLUETOOTH
     row->addWidget(bluetooth);
+#endif
     form->addRow(tr("Port:"), row);
 #if defined(Q_OS_MACOS)
     form->addRow(note(tr("Automatic picks the first USB modem (/dev/cu.usbmodem\u2026). "
                          "Bluetooth finds the ESP32-S3 bridge nearby."), page));
 #else
     form->addRow(note(tr("Automatic picks the ESP32-S3 bridge if it is plugged in, otherwise the first USB modem. "
-                         "You need to be in the dialout group, or have CardSpot's udev rule installed. "
-                         "Bluetooth finds the bridge nearby."), page));
+                         "You need to be in the dialout group, or have CardSpot's udev rule installed."), page));
 #endif
 
     rx_offset_ = offset_box(page);
@@ -355,15 +360,23 @@ QString PreferencesDialog::current_modem() const {
     return text.isEmpty() ? QStringLiteral("auto") : text;
 }
 
-void PreferencesDialog::refresh_modems(const QString& keep) {
+void PreferencesDialog::refresh_modems(const QString& requested) {
+#ifdef CARDSPOT_BLUETOOTH
+    const QString& keep = requested;
+#else
+    // A Bluetooth setting from a build that had it: this one doesn't, so it means automatic.
+    const QString keep = requested.startsWith(QLatin1String("ble:")) ? QStringLiteral("auto") : requested;
+#endif
     modem_->clear();
     modem_->addItem(tr("Automatic"), QStringLiteral("auto"));
     for (const auto& port : hotspot::Engine::find_modems()) {
         modem_->addItem(QStringLiteral("%1  (%2)").arg(QString::fromStdString(port.label), QString::fromStdString(port.path)),
                         QString::fromStdString(port.path));
     }
+#ifdef CARDSPOT_BLUETOOTH
     for (const auto& [id, name] : ble::known_devices())
         modem_->addItem(tr("Bluetooth: %1").arg(name.isEmpty() ? id : name), ble::setting_for(id));
+#endif
     const int found = modem_->findData(keep);
     if (keep.isEmpty() || keep == QLatin1String("auto")) modem_->setCurrentIndex(0);
     else if (found >= 0) modem_->setCurrentIndex(found);

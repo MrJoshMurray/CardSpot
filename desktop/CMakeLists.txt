@@ -26,9 +26,21 @@ endif()
 set(CARDSPOT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 cmake_path(NORMAL_PATH CARDSPOT_ROOT)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Bluetooth)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)   # pairing the Bluetooth bridge through BlueZ
+# The bridge over Bluetooth LE: on for macOS. Off on Linux, where BlueZ proved too unreliable with the bridge
+# (turn it on with -DCARDSPOT_BLUETOOTH=ON to work on it).
+if(APPLE)
+    set(bluetooth_default ON)
+else()
+    set(bluetooth_default OFF)
+endif()
+option(CARDSPOT_BLUETOOTH "Reach the hotspot's bridge over Bluetooth LE" ${bluetooth_default})
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+if(CARDSPOT_BLUETOOTH)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Bluetooth)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)   # pairing the Bluetooth bridge through BlueZ
+    endif()
 endif()
 find_package(Threads REQUIRED)
 
@@ -99,16 +111,20 @@ target_link_libraries(cardspot_engine PUBLIC mmdvmhost p25gateway dapnetgateway 
 qt_add_executable(cardspot-desktop
     src/main.cpp
     src/app_paths.cpp
-    src/ble_modem.cpp
     src/main_window.cpp
     src/now_panel.cpp
     src/heard_model.cpp
     src/preferences_dialog.cpp
     src/status_light.cpp)
-target_link_libraries(cardspot-desktop PRIVATE cardspot_engine Qt6::Widgets Qt6::Bluetooth)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(cardspot-desktop PRIVATE src/bluez_pair.cpp)
-    target_link_libraries(cardspot-desktop PRIVATE Qt6::DBus)
+target_link_libraries(cardspot-desktop PRIVATE cardspot_engine Qt6::Widgets)
+if(CARDSPOT_BLUETOOTH)
+    target_sources(cardspot-desktop PRIVATE src/ble_modem.cpp)
+    target_link_libraries(cardspot-desktop PRIVATE Qt6::Bluetooth)
+    target_compile_definitions(cardspot-desktop PRIVATE CARDSPOT_BLUETOOTH)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(cardspot-desktop PRIVATE src/bluez_pair.cpp)
+        target_link_libraries(cardspot-desktop PRIVATE Qt6::DBus)
+    endif()
 endif()
 target_compile_definitions(cardspot-desktop PRIVATE
     CARDSPOT_SOURCE_ASSETS="${CARDSPOT_ROOT}/assets"
@@ -131,7 +147,9 @@ if(APPLE)
     # Qt asks macOS for Bluetooth through a static permission plugin. qt_add_executable links it when the Info.plist
     # has NSBluetoothAlwaysUsageDescription; link it by name as well, in case that check misses. Without it Qt reports
     # Bluetooth as refused and macOS never shows its prompt.
-    if(TARGET Qt6::QDarwinBluetoothPermissionPlugin)
+    if(NOT CARDSPOT_BLUETOOTH)
+        # nothing to ask for
+    elseif(TARGET Qt6::QDarwinBluetoothPermissionPlugin)
         target_link_libraries(cardspot-desktop PRIVATE Qt6::QDarwinBluetoothPermissionPlugin)
     else()
         message(WARNING "Qt6::QDarwinBluetoothPermissionPlugin not found: Bluetooth will be refused on macOS")
@@ -202,8 +220,8 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 # 26.04 calls them libqt6*6 again, and either will do (Qt 6 keeps working with newer 6.x releases).
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS
-    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), libqt6bluetooth6t64 (>= 6.4) | libqt6bluetooth6 (>= 6.4), libqt6dbus6t64 (>= 6.4) | libqt6dbus6 (>= 6.4), curl")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation, bluez")   # Arial-compatible fonts; Bluetooth LE modems
+    "libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4), libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4), curl")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation")   # Arial-compatible fonts
 set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "DMR, P25 and POCSAG hotspot for an MMDVM modem\n CardSpot runs MMDVMHost, P25Gateway and DAPNETGateway (by Jonathan Naylor G4KLX)\n in one desktop app, for an MMDVM hat or modem plugged in over USB.")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")
