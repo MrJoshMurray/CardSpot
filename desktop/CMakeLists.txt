@@ -77,6 +77,7 @@ endforeach()
 add_library(cardspot_engine STATIC
     "${CARDSPOT_ROOT}/src/platform/hotspot/hotspot_engine.cpp"
     "${CARDSPOT_ROOT}/src/platform/hotspot/hotspot_settings.cpp"
+    "${CARDSPOT_ROOT}/src/platform/hotspot/bridge_console.cpp"
     "${CARDSPOT_ROOT}/src/platform/hotspot/dmr_ids.cpp"
     "${CARDSPOT_ROOT}/src/platform/hotspot/dvref_hosts.cpp"
     "${CARDSPOT_ROOT}/src/platform/hotspot/curl_fetch.cpp"
