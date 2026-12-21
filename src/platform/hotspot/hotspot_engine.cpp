@@ -5,6 +5,7 @@
  */
 
 #include "hotspot_engine.h"
+#include "bridge_console.h"
 #include "dmr_ids.h"
 #include "dvref_hosts.h"
 
@@ -12,6 +13,7 @@
 #include "DMRVoiceLeveller.h"
 #include "Log.h"
 #include "MMDVM-Host.h"
+#include "ModemPort.h"
 #include "MQTTConnection.h"
 
 #include <nlohmann/json.hpp>
@@ -39,6 +41,20 @@ void DAPNETGatewayRequestStop();
 void DAPNETGatewayResetStop();
 
 namespace {
+
+// Modem ports the app makes itself, by setting scheme ("ble" for "ble:...").
+std::mutex g_port_mutex;
+std::vector<std::pair<std::string, hotspot::ModemPortMaker>> g_port_makers;
+
+// The registered maker for a modem setting such as "ble:AA:BB:...", with the rest of the setting; none for a device path.
+std::pair<hotspot::ModemPortMaker, std::string> port_maker_for(const std::string& setting) {
+    std::lock_guard<std::mutex> lock(g_port_mutex);
+    for (const auto& [scheme, maker] : g_port_makers) {
+        if (setting.size() > scheme.size() && setting.compare(0, scheme.size(), scheme) == 0 && setting[scheme.size()] == ':')
+            return {maker, setting.substr(scheme.size() + 1)};
+    }
+    return {};
+}
 
 // What the DMR network factory below needs from the settings of the run in progress.
 std::mutex g_network_mutex;
@@ -82,6 +98,13 @@ CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string& address, unsigned shor
     network->setConfig(settings.callsign, settings.rx_frequency_hz, settings.tx_frequency_hz, 1U,
                        static_cast<unsigned int>(settings.color_code), 0.0f, 0.0f, 0, "", "Cardputer Zero", "");
     return network;
+}
+
+// Called by MMDVMHost (MMDVM-Host.cpp, createModem) on the host thread: the app's own port for this UARTPort, if any.
+IModemPort* MMDVMHostCreateModemPort(const std::string& protocol, const std::string& uartPort, unsigned int) {
+    if (protocol != "uart") return nullptr;
+    auto [maker, rest] = port_maker_for(uartPort);
+    return maker ? maker(rest) : nullptr;
 }
 
 void CardSpotGatewayEvent(const char* gateway, const char* topic, const char* text) {
@@ -366,6 +389,13 @@ void Engine::run_thread(Settings settings, Paths paths) {
             continue;
         }
 
+        // The bridge only listens to its settings console before MMDVMHost has the modem, so the OLED's way up
+        // goes now. A modem that isn't the bridge just doesn't answer (and ignores the text).
+        if (settings.oled_rotate >= 0) {
+            const std::string rotate_error = bridge_set(port, "rotate", settings.oled_rotate == 180 ? "180" : "0");
+            if (!rotate_error.empty()) std::fprintf(stderr, "CardSpot: OLED rotation not set: %s\n", rotate_error.c_str());
+        }
+
         post("app", "starting:" + port);
         MMDVMHostResetStop();
         if (stop_) break;
@@ -384,6 +414,23 @@ void Engine::run_thread(Settings settings, Paths paths) {
 std::vector<ModemPort> Engine::find_modems() {
     std::vector<ModemPort> ports;
     std::error_code ec;
+
+#if defined(__APPLE__)
+    // macOS: USB serial ports appear as /dev/cu.usbmodem<serial> (CDC ACM, such as the ESP32-S3 bridge or an STM32
+    // modem) or /dev/cu.usbserial-<serial> (a USB-to-serial chip). The cu. device opens without waiting for carrier.
+    for (const auto& entry : std::filesystem::directory_iterator("/dev", ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("cu.usbmodem", 0) == 0 || name.rfind("cu.usbserial", 0) == 0) {
+            ports.push_back({entry.path().string(), name.substr(3)});
+        }
+    }
+    std::sort(ports.begin(), ports.end(), [](const ModemPort& a, const ModemPort& b) { return a.path < b.path; });
+    // CDC ACM (usbmodem) first: the bridge and native USB modems.
+    std::stable_sort(ports.begin(), ports.end(), [](const ModemPort& a, const ModemPort& b) {
+        return contains(a.path, "usbmodem") && !contains(b.path, "usbmodem");
+    });
+    return ports;
+#endif
 
     const std::filesystem::path by_id("/dev/serial/by-id");
     if (std::filesystem::is_directory(by_id, ec)) {
@@ -420,7 +467,13 @@ std::vector<ModemPort> Engine::find_modems() {
     return ports;
 }
 
+void register_modem_port(const std::string& scheme, ModemPortMaker maker) {
+    std::lock_guard<std::mutex> lock(g_port_mutex);
+    g_port_makers.emplace_back(scheme, std::move(maker));
+}
+
 std::string Engine::choose_modem(const std::string& setting) {
+    if (port_maker_for(setting).first) return setting;   // the app's own port: it reports itself whether it can open
     if (!setting.empty() && setting != "auto") {
         std::error_code ec;
         return std::filesystem::exists(setting, ec) ? setting : std::string();
@@ -500,6 +553,7 @@ void Engine::apply_app(const std::string& text) {
 
 namespace {
 const char* const kModemLost = "Modem lost: reconnecting, check the hat's USB";
+const char* const kBluetoothLost = "Modem lost: reconnecting over Bluetooth";
 }
 
 void Engine::append_log_file(const std::string& line) {
@@ -552,11 +606,16 @@ void Engine::apply_log(const std::string& line) {
         // or the last one stays on screen and hides this.
         status_.modem = ModemState::Error;
         status_.active = {};
-        status_.problem = kModemLost;
+        status_.problem = status_.modem_port.rfind("ble:", 0) == 0 ? kBluetoothLost : kModemLost;
+    } else if (body.rfind("Bluetooth: ", 0) == 0) {
+        // The desktop app's Bluetooth LE modem link (it reports in plain words, after this prefix).
+        status_.modem = ModemState::Error;
+        status_.active = {};
+        status_.problem = body.substr(11);
     } else if (contains(body, "Cannot open device") || (body.rfind("Cannot ", 0) == 0 && contains(body, "/dev/"))) {
         status_.modem = ModemState::Error;
         status_.active = {};
-        if (status_.problem != kModemLost) status_.problem = "Can't open the modem: check the port";
+        if (status_.problem != kModemLost && status_.problem != kBluetoothLost) status_.problem = "Can't open the modem: check the port";
     } else if (contains(body, "Opening DMR Network")) {
         status_.net = NetState::Connecting;
     } else if (contains(body, "Logged into the master successfully")) {
@@ -591,7 +650,7 @@ void Engine::apply_json(const std::string& text) {
             if (status_.mode == "error") {
                 status_.modem = ModemState::Error;
                 status_.active = {};
-                if (status_.problem != kModemLost) status_.problem = "Modem error: see the log";
+                if (status_.problem != kModemLost && status_.problem != kBluetoothLost) status_.problem = "Modem error: see the log";
             } else if (status_.modem == ModemState::Error && status_.mode == "idle") {
                 status_.modem = ModemState::Ready;
                 status_.problem.clear();

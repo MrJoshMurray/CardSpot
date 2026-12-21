@@ -130,7 +130,7 @@ int main(int argc, char** argv)
 	struct sigaction act;
 	::memset(&act, 0, sizeof(act));
 	act.sa_handler = sigHandler;
-	::sigemptyset(&act.sa_mask);
+	sigemptyset(&act.sa_mask);
 	::sigaction(SIGINT,  &act, nullptr);
 	::sigaction(SIGTERM, &act, nullptr);
 	::sigaction(SIGHUP,  &act, nullptr);
@@ -280,10 +280,10 @@ int CDAPNETGateway::run()
 	// The MQTT thread starts with the signals blocked, so they always
 	// reach the main thread
 	sigset_t signals, old;
-	::sigemptyset(&signals);
-	::sigaddset(&signals, SIGINT);
-	::sigaddset(&signals, SIGTERM);
-	::sigaddset(&signals, SIGHUP);
+	sigemptyset(&signals);
+	sigaddset(&signals, SIGINT);
+	sigaddset(&signals, SIGTERM);
+	sigaddset(&signals, SIGHUP);
 	::pthread_sigmask(SIG_BLOCK, &signals, &old);
 	ret = m_mqtt->open();
 	::pthread_sigmask(SIG_SETMASK, &old, nullptr);

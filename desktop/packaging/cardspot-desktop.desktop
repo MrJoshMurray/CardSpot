@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CardSpot
+GenericName=Digital voice hotspot
+Comment=DMR, P25 and POCSAG hotspot for an MMDVM modem
+Exec=cardspot-desktop
+Icon=cardspot-desktop
+Terminal=false
+Categories=HamRadio;Network;Utility;
+Keywords=DMR;P25;POCSAG;DAPNET;MMDVM;hotspot;amateur;radio;

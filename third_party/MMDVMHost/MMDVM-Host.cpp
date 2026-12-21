@@ -67,6 +67,8 @@ bool MMDVMHostStopRequested() { return m_killed; }
 
 // Supplied by the app: makes the DMR network (a direct login to a DMR master).
 extern CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string& address, unsigned short port, const std::string& localAddress, unsigned short localPort, unsigned int id, bool duplex, bool slot1, bool slot2, bool debug);
+// Supplied by the app: a modem port of its own for this UARTPort (such as a Bluetooth LE link), or nullptr for the usual ones.
+extern IModemPort* MMDVMHostCreateModemPort(const std::string& protocol, const std::string& uartPort, unsigned int uartSpeed);
 #else
 static bool m_killed = false;
 #endif
@@ -1728,6 +1730,12 @@ bool CMMDVMHost::createModem()
 	m_modem = new CModem(m_duplex, rxInvert, txInvert, pttInvert, txDelay, dmrDelay, useCOSAsLockout, trace, debug);
 
 	IModemPort* port = nullptr;
+#if defined(MMDVM_EMBEDDED)
+	port = MMDVMHostCreateModemPort(protocol, uartPort, uartSpeed);	// CardSpot: the app's own port, if it has one
+	if (port != nullptr)
+		;
+	else
+#endif
 	if (protocol == "uart")
 		port = new CUARTController(uartPort, uartSpeed, true);
 	else if (protocol == "udp")

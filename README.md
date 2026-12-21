@@ -9,7 +9,8 @@ hotspot: your handheld talks to the hat over the air, and CardSpot links it to t
 
 It runs G4KLX's [MMDVMHost](https://github.com/g4klx/MMDVM-Host), [P25Gateway](https://github.com/g4klx/P25Clients) and
 [DAPNETGateway](https://github.com/g4klx/DAPNETGateway) inside the app, so there is nothing else to install or set up.
-The hotspot runs while the app is open and stops when you exit.
+The hotspot runs while the app is open and stops when you exit. It also runs on a Linux or Mac desktop: see
+[On a Linux or Mac desktop](#on-a-linux-or-mac-desktop).
 
 You need a valid amateur radio licence to transmit!
 
@@ -160,6 +161,7 @@ A mode's own rows are hidden while it is off.
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
 | DMR RX / TX offset | Hat calibration for the DMR frequency, as on Pi-Star. |
 | TX level | Hat transmit level, as on Pi-Star. |
+| OLED | As set on bridge (the default: CardSpot leaves it alone), Normal, or Upside down for a hat mounted the other way up. Sent to the ESP32-S3 bridge each time the hotspot starts (needs bridge firmware with the `rotate` setting; older firmware ignores it). |
 | DMR, P25 | Each mode on or off. |
 | P25 NAC | 3 hex digits (293 by default); your radio's must match. |
 | P25 talkgroup | A reflector to stay linked to, or None. `ENTER` lists the downloaded reflectors: `F` / `X` move, `Z` / `C` page, digits jump to a number, `ENTER` picks. |
@@ -207,6 +209,57 @@ Everything lives in `~/.config/cardspot/`:
 - **`P25HostsPrivate.txt`**: your own P25 reflectors, created the first time with a short note at the top.
 - **`hotspot.log`**: every line from the Log page, with the date, so calls can be looked back on. At 1 MB it moves to
   `hotspot.log.1` and a new one starts.
+
+## On a Linux or Mac desktop
+
+CardSpot also runs as an ordinary desktop app on Linux and macOS, with the hat and bridge (or any MMDVM modem that shows up as a
+USB serial port) plugged into the computer. It runs the same hotspot code as the Cardputer, with a normal window,
+menus and a Preferences dialog in place of the Cardputer's screen and keys. A macOS version is on the way.
+
+![CardSpot on a Linux desktop](screenshot/cardspot-desktop.png)
+
+**Install.** Every push builds an amd64 .deb for Ubuntu 24.04 or later, Kubuntu and Debian
+([build-desktop.yml](.github/workflows/build-desktop.yml)); download it from the run's *Artifacts* section and
+install it with `sudo apt install ./cardspot-desktop_*.deb`. It adds CardSpot to the applications menu and installs
+the same udev rule as the Cardputer package, so the modem opens without root. Then open **Edit → Preferences**,
+fill in the Station and DMR tabs, and the hotspot starts.
+
+**Mac.** The same workflow builds `CardSpot-0.1.0-arm64.dmg` for Apple Silicon Macs (M1 or later) on macOS 13 or later.
+Open it and drag CardSpot to Applications. It is not notarised by Apple, so the first time macOS refuses to open
+it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** beside CardSpot. (Before
+macOS 15, right-clicking CardSpot and choosing **Open** does the same.) The first time the bridge is plugged in, a Mac laptop asks
+whether to allow the accessory to connect: click **Allow**. The modem shows up as `/dev/cu.usbmodem…`, which
+Automatic finds; settings live in
+`~/Library/Application Support/CardSpot`. The shortcuts below use Cmd in place of Ctrl, except
+that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
+
+**Bluetooth.** Marrold's bridge also offers the modem over Bluetooth LE, so the hotspot needn't be plugged in. In
+**Preferences → Modem**, click **Bluetooth…**, pick `ESP32-S3-BRIDGE-xxxx` from the list and click **Use**. On Linux, pair
+the bridge first in **System Settings → Bluetooth** (passkey `123456` unless it has been changed); a Mac asks
+for the passkey itself the first time. The bridge then appears in the
+Port list as *Bluetooth: ESP32-S3-BRIDGE-xxxx*, and CardSpot reconnects by itself if the link drops. On Linux this
+needs BlueZ (the `bluez` package, which desktops install anyway); a Mac asks once whether CardSpot may use Bluetooth.
+
+**Settings.** The desktop app keeps its files in `~/.config/cardspot`, laid out exactly as on the Cardputer (see
+[Files](#files)), so a `settings.conf` copied from the Cardputer works unchanged.
+
+| Shortcut | Does |
+| --- | --- |
+| Ctrl+R | Start or stop the hotspot |
+| Ctrl+M | Switch between DMR and P25 |
+| Ctrl+, | Preferences |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Last Heard, Pages, Log |
+| F1 | This README |
+| Ctrl+Q | Quit |
+
+**Build it yourself.** You need Qt 6.4 or later, CMake and a C++17 compiler:
+
+```sh
+sudo apt install qt6-base-dev qt6-connectivity-dev libgl-dev nlohmann-json3-dev cmake ninja-build g++
+cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/desktop
+./build/desktop/cardspot-desktop          # --demo shows invented activity
+```
 
 ## How it works
 

@@ -121,6 +121,7 @@ bool load_settings(const std::string& path, Settings& s, std::string& error) {
         else if (key == "dapnet_port") s.dapnet_port = static_cast<uint16_t>(to_number(value, s.dapnet_port));
         else if (key == "dim_screen_s") s.dim_screen_s = static_cast<int>(to_number(value, s.dim_screen_s));
         else if (key == "normalise_gain") s.normalise_gain = value == "1";
+        else if (key == "oled_rotate") s.oled_rotate = value == "180" || value == "1" ? 180 : value == "0" ? 0 : -1;
     }
     return true;
 }
@@ -159,7 +160,8 @@ std::string settings_text(const Settings& s) {
         << "dapnet_server=" << s.dapnet_server << '\n'
         << "dapnet_port=" << s.dapnet_port << '\n'
         << "dim_screen_s=" << s.dim_screen_s << '\n'
-        << "normalise_gain=" << (s.normalise_gain ? 1 : 0) << '\n';
+        << "normalise_gain=" << (s.normalise_gain ? 1 : 0) << '\n'
+        << "oled_rotate=" << s.oled_rotate << '\n';
     return out.str();
 }
 } // namespace

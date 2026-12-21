@@ -15,6 +15,8 @@
 #include <unistd.h>
 
 CDMRNetwork* MMDVMHostCreateDMRNetwork(const std::string&, unsigned short, const std::string&, unsigned short, unsigned int, bool, bool, bool, bool) { return nullptr; }
+class IModemPort;
+IModemPort* MMDVMHostCreateModemPort(const std::string&, const std::string&, unsigned int) { return nullptr; }
 
 int s; sockaddr_in peer{}; socklen_t peerLen = sizeof(peer); unsigned char clientId[4];
 void reply(const void* d, size_t n) { sendto(s, d, n, 0, (sockaddr*)&peer, peerLen); }

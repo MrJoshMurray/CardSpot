@@ -21,6 +21,8 @@
 #include <thread>
 #include <vector>
 
+class IModemPort;   // MMDVMHost's ModemPort.h
+
 namespace hotspot {
 class Engine;
 }
@@ -70,6 +72,12 @@ struct ModemPort {
     std::string path;    // what MMDVMHost opens
     std::string label;   // a short name for the Settings page
 };
+
+// Modem ports the app supplies itself, such as the desktop app's Bluetooth LE link. A modem setting that begins with
+// "<scheme>:" (say "ble:") goes to the factory registered for that scheme, which gets the rest of the setting and
+// returns a new IModemPort (MMDVMHost's ModemPort.h) for MMDVMHost to own. Register before starting the hotspot.
+using ModemPortMaker = std::function<IModemPort*(const std::string& rest)>;
+void register_modem_port(const std::string& scheme, ModemPortMaker maker);
 
 struct Status {
     EngineState engine{EngineState::Stopped};
