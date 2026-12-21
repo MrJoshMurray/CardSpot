@@ -137,6 +137,7 @@ set(CPACK_PACKAGE_CONTACT "MrJoshMurray <22678043+MrJoshMurray@users.noreply.git
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "curl")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-liberation")   # Arial-compatible, if Arial itself is not installed
 set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "DMR, P25 and POCSAG hotspot for an MMDVM modem\n CardSpot runs MMDVMHost, P25Gateway and DAPNETGateway (by Jonathan Naylor G4KLX)\n in one desktop app, for an MMDVM hat or modem plugged in over USB.")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")

@@ -8,7 +8,6 @@
 
 #include "heard_model.h"
 
-#include <QFontDatabase>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -51,8 +50,9 @@ NowPanel::NowPanel(QWidget* parent) : QFrame(parent) {
     country_->setForegroundRole(QPalette::PlaceholderText);
 
     timer_ = new QLabel(this);
-    QFont digits = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    digits.setPointSizeF(big.pointSizeF() * 0.9);
+    QFont digits = big;   // the app's font: Arial's digits are all the same width, so the timer doesn't jiggle
+    digits.setBold(false);
+    digits.setPointSizeF(big.pointSizeF() * 0.85);
     timer_->setFont(digits);
     timer_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 

@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFont>
 #include <QIcon>
 #include <QLockFile>
 #include <QMessageBox>
@@ -35,6 +36,19 @@ int main(int argc, char** argv) {
     QApplication::setApplicationVersion(QStringLiteral(CARDSPOT_VERSION));
     QApplication::setDesktopFileName(QStringLiteral("cardspot-desktop"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/cardspot.png")));
+
+    // A classic sans serif rather than the desktop's own: Helvetica on a Mac, Arial (or Liberation Sans, which has
+    // the same shapes and widths) on Linux. The desktop's size is kept.
+    {
+        QFont font = QApplication::font();
+        font.setFamilies({QStringLiteral("Helvetica Neue"), QStringLiteral("Helvetica"), QStringLiteral("Arial"),
+                          QStringLiteral("Liberation Sans"), QStringLiteral("Nimbus Sans"), QStringLiteral("DejaVu Sans")});
+#if !defined(Q_OS_MACOS)
+        font.setFamilies({QStringLiteral("Arial"), QStringLiteral("Liberation Sans"), QStringLiteral("Helvetica"),
+                          QStringLiteral("Nimbus Sans"), QStringLiteral("DejaVu Sans")});
+#endif
+        QApplication::setFont(font);
+    }
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("CardSpot: a DMR, P25 and POCSAG hotspot for an MMDVM modem."));
