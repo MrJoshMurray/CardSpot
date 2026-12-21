@@ -21,6 +21,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <vector>
+
 Q_DECLARE_LOGGING_CATEGORY(lcBle)
 
 namespace bluez {
@@ -147,6 +149,18 @@ public:
 
     void start() { attempt(remembered_passkey()); }
 
+    const QString& path() const { return path_; }
+
+    // Someone else wants the same device paired (the picker while the hotspot is already trying): wait for this
+    // pairing, and let the picker's window ask for a passkey if one is needed.
+    void join(QWidget* parent, std::function<void(const QString&)> done) {
+        if (parent && !parent_) {
+            parent_ = parent;
+            may_ask_ = true;
+        }
+        also_.push_back(std::move(done));
+    }
+
     // From the agent, during Pair(): answer now if we have a passkey to try, otherwise ask.
     void request_passkey(const QDBusMessage& request) {
         if (!passkey_.isEmpty()) {
@@ -239,8 +253,11 @@ private:
         if (Agent::get()->current == this) Agent::get()->current = nullptr;
         if (prompt_) prompt_->close();
         auto done = std::move(done_);
+        auto also = std::move(also_);
         deleteLater();
         if (done) done(error);
+        for (auto& more : also)
+            if (more) more(error);
     }
 
     QString path_;
@@ -248,6 +265,7 @@ private:
     QPointer<QWidget> parent_;
     bool may_ask_;
     std::function<void(const QString&)> done_;
+    std::vector<std::function<void(const QString&)>> also_;
     QString passkey_;   // to answer with, if any
     QString tried_;     // the last one given to BlueZ
     QPointer<QInputDialog> prompt_;
@@ -295,8 +313,9 @@ void pair(const QString& address, const QString& name, QWidget* parent, std::fun
         done(QCoreApplication::translate("bluez", "Bluetooth wouldn't let CardSpot pair"));
         return;
     }
-    if (Agent::get()->current) {
-        done(QCoreApplication::translate("bluez", "already pairing"));
+    if (Pairing* running = Agent::get()->current) {
+        if (running->path() == path) running->join(parent, std::move(done));
+        else done(QCoreApplication::translate("bluez", "already pairing with another device"));
         return;
     }
     (new Pairing(path, name, parent, std::move(done)))->start();
