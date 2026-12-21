@@ -847,10 +847,15 @@ void Engine::demo_tick() {
         };
         status_.heard.clear();
         const struct { const char* src; const char* name; uint32_t id; uint32_t tg; bool net; float dur; float ber; int ago; } heard[] = {
-            {"M0XYZ", "Dave", 2340001, 2350, true, 12.4f, 0.0f, 1},
+            // Callsigns and IDs that nobody holds in the RadioID list: these end up in the README's pictures.
+            {"EA3XYZ", "Marta", 2140001, 91, true, 12.4f, 0.0f, 1},
             {"2E0ABC", "Sarah", 2340002, 2350, false, 6.2f, 0.4f, 3},
             {"G4DEF", "Peter", 2340003, 91, true, 41.0f, 0.0f, 7},
+            {"VK2DEF", "Bruce", 5050001, 91, true, 22.6f, 0.0f, 9},
             {"MW0GHI", "Rhys", 2340004, 2355, true, 8.8f, 0.0f, 15},
+            {"PA0XYZ", "Joost", 2040001, 91, true, 31.2f, 0.0f, 18},
+            {"EI0XYZ", "Aoife", 2729990, 2350, true, 17.5f, 0.0f, 22},
+            {"G0XYZ", "Dave", 2340001, 2350, true, 54.3f, 0.0f, 26},
         };
         status_.p25_running = true;
         status_.p25_link = "TG 10200";
@@ -904,6 +909,10 @@ void Engine::demo_tick() {
             "I 18:00:02 MMDVM protocol version: 1, description: MMDVM_HS_Dual_Hat-v1.6.1 (demo)",
             "M 18:00:02 DMR, Opening DMR Network (direct to the master)",
             "M 18:00:03 DMR, Logged into the master successfully",
+            "M 18:00:04 P25, Linked to reflector 10200",
+            "M 18:00:05 DAPNET Logged in as m0abc",
+            "M 18:00:19 DMR Slot 2, received network voice header from EA3XYZ to TG 91",
+            "M 18:00:32 DMR Slot 2, received network end of voice transmission, 12.4 seconds",
             "M 18:00:41 DMR Slot 2, received network voice header from GM4JKL to TG 2350",
         };
         demo_step_ = 1;
