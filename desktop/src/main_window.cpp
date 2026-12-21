@@ -361,7 +361,7 @@ void MainWindow::build_central() {
     const int digit = heard_view_->fontMetrics().horizontalAdvance(QLatin1Char('0'));
     heard_view_->setColumnWidth(HeardModel::Time, digit * 9);
     heard_view_->setColumnWidth(HeardModel::Callsign, digit * 14);
-    heard_view_->setColumnWidth(HeardModel::Name, digit * 10);
+    heard_view_->setColumnWidth(HeardModel::Name, digit * 16);
     heard_view_->setColumnWidth(HeardModel::Country, digit * 12);
     heard_view_->setColumnWidth(HeardModel::Target, digit * 10);
     heard_view_->setColumnWidth(HeardModel::Slot, digit * 5);
