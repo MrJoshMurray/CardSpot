@@ -154,8 +154,8 @@ if(APPLE)
     else()
         message(WARNING "Qt6::QDarwinBluetoothPermissionPlugin not found: Bluetooth will be refused on macOS")
     endif()
-    target_sources(cardspot-desktop PRIVATE src/mac_activity.mm)
-    target_link_libraries(cardspot-desktop PRIVATE "-framework Foundation")
+    target_sources(cardspot-desktop PRIVATE src/mac_activity.mm src/mac_window.mm)
+    target_link_libraries(cardspot-desktop PRIVATE "-framework Foundation" "-framework AppKit")
     set_target_properties(cardspot-desktop PROPERTIES
         OUTPUT_NAME "CardSpot"
         MACOSX_BUNDLE TRUE

@@ -12,6 +12,7 @@
 
 #include "app_paths.h"
 #include "heard_model.h"
+#include "mac_window.h"
 #include "now_panel.h"
 #include "preferences_dialog.h"
 #include "settings_form.h"
@@ -24,6 +25,8 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
+#include <QEvent>
+#include <QMouseEvent>
 #include <QFile>
 #include <QFontDatabase>
 #include <QFormLayout>
@@ -190,7 +193,7 @@ MainWindow::MainWindow(bool demo, QWidget* parent) : QMainWindow(parent) {
     build_status_bar();
 
     QSettings window_state;
-    if (!restoreGeometry(window_state.value(QStringLiteral("window/geometry")).toByteArray())) resize(1000, 620);
+    if (!restoreGeometry(window_state.value(QStringLiteral("window/geometry")).toByteArray())) resize(1100, 640);
     restoreState(window_state.value(QStringLiteral("window/state")).toByteArray());
 
     timer_ = new QTimer(this);
@@ -321,6 +324,23 @@ void MainWindow::build_toolbar() {
 #endif
     toolbar->addSeparator();
     toolbar->addAction(preferences_action_);
+#if defined(Q_OS_MACOS)
+    toolbar->installEventFilter(this);
+#endif
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    // macOS: a double-click on the toolbar, away from its buttons, zooms the window like one on the title bar.
+    if (event->type() == QEvent::MouseButtonDblClick) {
+        auto* toolbar = qobject_cast<QToolBar*>(watched);
+        auto* mouse = static_cast<QMouseEvent*>(event);
+        if (toolbar && mouse->button() == Qt::LeftButton
+            && !qobject_cast<QToolButton*>(toolbar->childAt(mouse->position().toPoint()))) {
+            title_bar_double_click(this);
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::build_central() {
@@ -340,7 +360,7 @@ void MainWindow::build_central() {
     pages_view_ = make_table(pages_, tabs_);
     const int digit = heard_view_->fontMetrics().horizontalAdvance(QLatin1Char('0'));
     heard_view_->setColumnWidth(HeardModel::Time, digit * 9);
-    heard_view_->setColumnWidth(HeardModel::Callsign, digit * 12);
+    heard_view_->setColumnWidth(HeardModel::Callsign, digit * 14);
     heard_view_->setColumnWidth(HeardModel::Name, digit * 10);
     heard_view_->setColumnWidth(HeardModel::Country, digit * 12);
     heard_view_->setColumnWidth(HeardModel::Target, digit * 10);
