@@ -1,6 +1,6 @@
 # Levelling DMR network audio on MMDVM hotspots without decoding
 
-Josh Murray (M0JMO) and Claude · 20-Dec-2026 · [PDF version](dmr-levelling-paper.pdf)
+Josh Murray (M0JMO) and Claude · 20-Dec-2026, updated 21-Dec-2026 · [PDF version](dmr-levelling-paper.pdf)
 
 ## Executive summary
 
@@ -115,7 +115,7 @@ The wanted offset is:
 D_{want} = \mathrm{clamp}\big(S\,(L_{target} - L_{caller}),\; -D_{cut},\; +D_{boost}\big)
 ```
 
-S = 1.2 compensates for the encoder’s γ rising slightly slower than the decoded audio does (about 7.2 dB per unit of mean γ across levels). The applied offset D moves towards D\_want by at most 0.2 units (1.2 dB) per frame while the level settles, then 0.02 units (0.12 dB) per frame, so there are no audible steps.
+S = 1.2 compensates for the encoder’s γ rising slightly slower than the decoded audio does (about 7.2 dB per unit of mean γ across levels). Below target, S is 1.6 instead. A quiet caller’s softer frames fall under the speech floor and are left out of the average, so quiet callers measure louder than they sound and need a harder lift. The applied offset D moves towards D\_want by at most 0.2 units (1.2 dB) per frame while the level settles, then 0.02 units (0.12 dB) per frame, so there are no audible steps.
 
 ### 5. Requantise b2 and rebuild the FEC
 
@@ -161,13 +161,14 @@ if (fid == FID_ETSI || fid == FID_DMRA) {
 
 With the setting off, `process()` still measures the level for the log, but writes nothing back, so bursts are bit-identical.
 
-### Tuning constants (as shipped for on-air testing)
+### Tuning constants (as shipped, 21-Dec-2026)
 
 ```cpp
 const float TARGET_LEVEL  = 5.5F;    // aim at the quieter end of real callers
 const float STRENGTH      = 1.2F;    // encoder gamma rises ~7.2 dB/unit, not 6
-const float MAX_BOOST     = 1.0F;    // +6 dB at most
-const float MAX_CUT       = 4.0F;    // -24 dB at most
+const float BOOST_STRENGTH = 1.6F;   // quiet callers measure louder than they sound
+const float MAX_BOOST     = 2.0F;    // +12 dB at most (+6 dB until 21-Dec)
+const float MAX_CUT       = 6.0F;    // -36 dB at most (-24 dB until 21-Dec)
 const float PEAK_CEILING  = 10.0F;   // a boost never takes a frame above this
 const float SPEECH_FLOOR  = 4.0F;    // below this a frame is background
 const unsigned int SETTLE_FRAMES = 25U;  // 0.5 s
@@ -231,7 +232,8 @@ void CDMRVoiceLeveller::processFrame(unsigned int& a, unsigned int& b, unsigned 
         return;
     }
 
-    float want = STRENGTH * (TARGET_LEVEL - m_level);
+    float diff = TARGET_LEVEL - m_level;
+    float want = (diff > 0.0F ? BOOST_STRENGTH : STRENGTH) * diff;
     if (want > MAX_BOOST)  want = MAX_BOOST;
     if (want < -MAX_CUT)   want = -MAX_CUT;
     float slew = (m_speechFrames < SETTLE_FRAMES) ? SLEW_FAST : SLEW_SLOW;
@@ -297,19 +299,25 @@ The 5–7 dB left over is mostly the difference between voices: at the same mean
 
 ### On air
 
-We ran the hotspot on BrandMeister for an afternoon on 20-Dec-2026, with three tunings in turn. Josh’s listening notes and the logs agreed on each:
+We ran the hotspot on BrandMeister for an afternoon on 20-Dec-2026, with three tunings in turn, then deepened the cut limit the next morning. Josh’s listening notes and the logs agreed on each:
 
 | Tuning | Target | Boost / cut limits | What we heard | What the log showed |
 | --- | --- | --- | --- | --- |
 | First guess | 8.0 | +12 / −18 dB | No more swings between overs, but some clipping | Most callers at level 5.2–6.5, so nearly everyone got the full +12 dB |
 | Mid-traffic | 6.5 | +9 / −18 dB, peak ceiling 11 | Better, but the radio still had to stay low | Most corrections were boosts |
 | Small boosts, bigger cuts | 5.5 | +6 / −24 dB, peak ceiling 10 | Even, comfortable; a loud caller quietened naturally within a second | 92 overs from about 40 callers: most cut by 2–8 dB, loud regulars by 15–20 dB |
+| Deeper cuts (21-Dec) | 5.5 | +6 / −36 dB, peak ceiling 10 | One very loud caller (M9KKB) still stood out under the −24 dB limit | M9KKB’s level climbed to 11.0 and every over from 10:15 sat at −24.1 dB; SQ2SLY (8.5–9.2) also at the limit |
+| Bigger lift (21-Dec) | 5.5 | +12 / −36 dB, 1.6× below target, peak ceiling 10 | One quiet caller (VU2EHB) still a bit quiet at +6 dB | VU2EHB measured 4.4–5.0 and sat at the +6 dB cap on 29 of 34 overs |
 
 ![Loud callers were pulled down to within a few dB of the rest ](onair-levelling.png)
 
 *hotspot.log on the Cardputer, 20-Dec-2026 · one over per caller, the longest settled one · loudness estimated as 7.2 dB per unit of level*
 
-In the 31 minutes from 13:49 to 14:20, under the final tuning, only one caller hit the +6 dB boost cap (HP8DPD, two sub-second overs), and only one hit the −24 dB floor (KC2ZKF, two short overs). There were no FEC, network or modem errors. CardSpot used 3–4% of one CM0 core in total, with no visible difference between talk and silence.
+In the 31 minutes from 13:49 to 14:20, under the 20-Dec tuning, only one caller hit the +6 dB boost cap (HP8DPD, two sub-second overs), and only one hit the −24 dB floor (KC2ZKF, two short overs). There were no FEC, network or modem errors. CardSpot used 3–4% of one CM0 core in total, with no visible difference between talk and silence.
+
+On the morning of 21-Dec-2026, Josh heard M9KKB still sounding loud. The log showed why. His measured level climbed from 7.0 to 11.0 over the morning against a target of 5.5. The level is taken from the incoming stream, so this was the caller getting louder, not the leveller drifting. A level of 11.0 needs about 33 dB of cut, so every over from 10:15 sat at the −24 dB limit and he stayed about 9 dB hotter than everyone else. SQ2SLY, at 8.5 to 9.2, was pinned there too. We raised the limit to −36 dB, which covers a level of 11 with room to spare and leaves callers below about level 9 untouched. A caller that loud is probably distorting at source as well, and turning them down doesn’t fix that.
+
+An hour later the opposite happened. Another station on the talkgroup, listening without any levelling, complained that VU2EHB was far too quiet, and on CardSpot he was audible but still a bit quiet. His level was a steady 4.4 to 5.0 against the target of 5.5, and he sat at the +6 dB cap on 29 of his 34 overs. By the formula he needed only about +7 dB, which pointed at the measurement rather than the cap. With a fixed speech floor of 4.0, a quiet caller’s softer syllables fall below the floor and drop out of the average, so his level reads high. We now correct callers below target with a strength of 1.6 instead of 1.2 and allow up to +12 dB, which gives VU2EHB about +9 to +10 dB. The peak ceiling still keeps boosted frames out of clipping, and cuts are unchanged. A floor set relative to each caller’s own level would fix the bias at its source, and is future work.
 
 ## Limitations and future work
 
@@ -319,7 +327,7 @@ In the 31 minutes from 13:49 to 14:20, under the final tuning, only one caller h
 - **Short overs are only partly corrected.** Kerchunks and replies under a second end before the offset has finished slewing (for example KO4JGL at level 7.52 got −6 dB instead of about −17 dB).
 - **γ is a proxy for loudness, not a measure of it.** At the same mean γ, voices differ by about ±1.5 dB in how loud they sound. A per-harmonic energy estimate would be closer, but it means unpacking the whole spectral model, which is closer to decoding than we wanted to go.
 - **The on-air chart is an estimate.** It converts logged levels to dB with the bench slope (7.2 dB per unit), so the after-levelling points sit near zero partly by construction. It shows what the leveller did, not a measurement at the radio’s speaker. A calibrated measurement through a real radio is still to do.
-- **Headroom is the radio’s.** A boost can push a decoder towards clipping. We limit boosts to +6 dB and cap boosted frames at a peak ceiling, but how much headroom a decoder has varies between radios.
+- **Headroom is the radio’s.** A boost can push a decoder towards clipping. We limit boosts to +12 dB and cap boosted frames at a peak ceiling, but how much headroom a decoder has varies between radios.
 - **Source distortion can’t be fixed.** A caller whose own microphone or encoder clips is turned down, but the distortion stays.
 - **Network audio only, DMR only.** Local RF traffic to the network isn’t touched, and P25 (IMBE) isn’t covered yet.
 

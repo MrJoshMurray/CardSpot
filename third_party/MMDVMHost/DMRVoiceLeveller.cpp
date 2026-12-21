@@ -44,8 +44,11 @@ const float TARGET_LEVEL  = 5.5F;    // speech level to aim for: the quieter end
                                      // mostly turns loud callers down rather than quiet ones up
 const float STRENGTH      = 1.2F;    // the encoder's gamma rises a little slower than the
                                      // audio does (about 7.2 dB per unit), so correct a bit more
-const float MAX_BOOST     = 1.0F;    // +6 dB at most for quiet callers
-const float MAX_CUT       = 4.0F;    // -24 dB at most for loud callers
+const float BOOST_STRENGTH = 1.6F;   // quiet callers measure louder than they sound (their
+                                     // softer frames fall under SPEECH_FLOOR and are left out),
+                                     // so lift them harder than STRENGTH alone would
+const float MAX_BOOST     = 2.0F;    // +12 dB at most for quiet callers
+const float MAX_CUT       = 6.0F;    // -36 dB at most for loud callers (shouters reach level 11)
 const float PEAK_CEILING  = 10.0F;   // a boost never takes a frame above this (about where clean,
                                      // loud speech peaks), so boosted callers don't clip in the radio
 const float SPEECH_FLOOR  = 4.0F;    // below this a frame is background, not speech
@@ -54,6 +57,17 @@ const float LEVEL_FRAMES  = 100.0F;  // averaging time once settled (2 s of spee
 const float SLEW_FAST     = 0.20F;   // offset change per 20 ms frame while settling
 const float SLEW_SLOW     = 0.02F;   // and afterwards
 const size_t MAX_KNOWN    = 2000U;   // callers remembered
+
+inline float wantedOffset(float level)
+{
+	float diff = TARGET_LEVEL - level;
+	float want = (diff > 0.0F ? BOOST_STRENGTH : STRENGTH) * diff;
+	if (want > MAX_BOOST)
+		want = MAX_BOOST;
+	if (want < -MAX_CUT)
+		want = -MAX_CUT;
+	return want;
+}
 
 inline bool readBit(const unsigned char* p, unsigned int i)
 {
@@ -129,11 +143,7 @@ void CDMRVoiceLeveller::start(unsigned int srcId)
 	if (it != m_known.end()) {
 		m_level        = it->second;
 		m_speechFrames = SETTLE_FRAMES;
-		m_offset       = STRENGTH * (TARGET_LEVEL - m_level);
-		if (m_offset > MAX_BOOST)
-			m_offset = MAX_BOOST;
-		if (m_offset < -MAX_CUT)
-			m_offset = -MAX_CUT;
+		m_offset       = wantedOffset(m_level);
 	}
 }
 
@@ -226,11 +236,7 @@ void CDMRVoiceLeveller::processFrame(unsigned int& a, unsigned int& b, unsigned 
 	}
 
 	// Move the offset towards what the level asks for, without sudden jumps.
-	float want = STRENGTH * (TARGET_LEVEL - m_level);
-	if (want > MAX_BOOST)
-		want = MAX_BOOST;
-	if (want < -MAX_CUT)
-		want = -MAX_CUT;
+	float want = wantedOffset(m_level);
 	float slew = (m_speechFrames < SETTLE_FRAMES) ? SLEW_FAST : SLEW_SLOW;
 	if (want > m_offset + slew)
 		m_offset += slew;
