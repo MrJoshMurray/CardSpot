@@ -11,6 +11,9 @@
 #include "ModemPort.h"
 
 #include <QApplication>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#include <QPermissions>
+#endif
 #include <QBluetoothAddress>
 #include <QBluetoothDeviceDiscoveryAgent>
 #include <QBluetoothDeviceInfo>
@@ -33,6 +36,7 @@
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -66,6 +70,26 @@ QString id_of(const QBluetoothDeviceInfo& info) {
 #else
     return info.address().toString();
 #endif
+}
+
+// Since Qt 6.5 an app must ask for Bluetooth itself (macOS shows its prompt only then; until it is asked, discovery
+// just fails with MissingPermissionsError). Calls `then` with true once allowed, false if refused.
+void with_bluetooth_permission(QObject* context, std::function<void(bool)> then) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const QBluetoothPermission permission;
+    switch (qApp->checkPermission(permission)) {
+        case Qt::PermissionStatus::Granted: then(true); return;
+        case Qt::PermissionStatus::Denied: then(false); return;
+        case Qt::PermissionStatus::Undetermined:
+            qApp->requestPermission(permission, context, [then](const QPermission& asked) {
+                then(asked.status() == Qt::PermissionStatus::Granted);
+            });
+            return;
+    }
+#else
+    Q_UNUSED(context);
+#endif
+    then(true);
 }
 
 bool is_bridge(const QBluetoothDeviceInfo& info) {
@@ -121,12 +145,19 @@ public:
     void start() override {
         name_ = device_name(id_);
         if (name_.isEmpty()) name_ = id_;
+        with_bluetooth_permission(this, [this](bool allowed) {
+            if (allowed) find();
+            else shared_->set(Shared::State::Failed, "CardSpot isn't allowed to use Bluetooth: check your privacy settings");
+        });
+    }
+
+private:
+    void find() {
         const QBluetoothLocalDevice local;
         if (!local.isValid() || local.hostMode() == QBluetoothLocalDevice::HostPoweredOff) {
             shared_->set(Shared::State::Failed, "Bluetooth is off: turn it on to use " + name_.toStdString());
             return;
         }
-
         // Find it first: the system then knows it (macOS will only connect to a device it has seen this run).
         agent_ = new QBluetoothDeviceDiscoveryAgent(this);
         agent_->setLowEnergyDiscoveryTimeout(kFindMs);
@@ -143,6 +174,7 @@ public:
         agent_->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
     }
 
+public:
     void send(const QByteArray& data) override {
         out_.append(data);
         flush();
@@ -618,7 +650,19 @@ void ScanDialog::scan() {
     list_->clear();
     again_->setEnabled(false);
     status_->setText(tr("Searching\u2026"));
-    agent_->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
+    with_bluetooth_permission(this, [this](bool allowed) {
+        if (allowed) {
+            agent_->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
+            return;
+        }
+        again_->setEnabled(true);
+#if defined(Q_OS_MACOS)
+        status_->setText(tr("CardSpot isn't allowed to use Bluetooth: turn it on in System Settings \u2192 "
+                            "Privacy & Security \u2192 Bluetooth."));
+#else
+        status_->setText(tr("CardSpot isn't allowed to use Bluetooth."));
+#endif
+    });
 }
 
 void ScanDialog::finished() {
