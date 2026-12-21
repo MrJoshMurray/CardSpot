@@ -224,8 +224,9 @@ the same udev rule as the Cardputer package, so the modem opens without root. Th
 fill in the Station and DMR tabs, and the hotspot starts.
 
 **Mac.** The same workflow builds `CardSpot-0.1.0-arm64.dmg` for Apple Silicon Macs (M1 or later) on macOS 13 or later.
-Open it and drag CardSpot to Applications. It is not notarised by Apple, so the first time, right-click CardSpot
-and choose **Open**. The modem shows up as `/dev/cu.usbmodem…`, which Automatic finds; settings live in
+Open it and drag CardSpot to Applications. It is not notarised by Apple, so the first time macOS refuses to open
+it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** beside CardSpot. (Before
+macOS 15, right-clicking CardSpot and choosing **Open** does the same.) The modem shows up as `/dev/cu.usbmodem…`, which Automatic finds; settings live in
 `~/Library/Application Support/CardSpot`. The shortcuts below use Cmd in place of Ctrl, except
 that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 
