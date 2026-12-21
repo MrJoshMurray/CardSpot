@@ -226,7 +226,9 @@ fill in the Station and DMR tabs, and the hotspot starts.
 **Mac.** The same workflow builds `CardSpot-0.1.0-arm64.dmg` for Apple Silicon Macs (M1 or later) on macOS 13 or later.
 Open it and drag CardSpot to Applications. It is not notarised by Apple, so the first time macOS refuses to open
 it: go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** beside CardSpot. (Before
-macOS 15, right-clicking CardSpot and choosing **Open** does the same.) The modem shows up as `/dev/cu.usbmodem…`, which Automatic finds; settings live in
+macOS 15, right-clicking CardSpot and choosing **Open** does the same.) The first time the bridge is plugged in, a Mac laptop asks
+whether to allow the accessory to connect: click **Allow**. The modem shows up as `/dev/cu.usbmodem…`, which
+Automatic finds; settings live in
 `~/Library/Application Support/CardSpot`. The shortcuts below use Cmd in place of Ctrl, except
 that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 
