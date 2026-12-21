@@ -5,6 +5,7 @@
  */
 
 #include "hotspot_engine.h"
+#include "bridge_console.h"
 #include "dmr_ids.h"
 #include "dvref_hosts.h"
 
@@ -364,6 +365,13 @@ void Engine::run_thread(Settings settings, Paths paths) {
             post("app", "problem:" + error);
             if (wait_or_stop(5000, stop_)) break;
             continue;
+        }
+
+        // The bridge only listens to its settings console before MMDVMHost has the modem, so the OLED's way up
+        // goes now. A modem that isn't the bridge just doesn't answer (and ignores the text).
+        if (settings.oled_rotate >= 0) {
+            const std::string rotate_error = bridge_set(port, "rotate", settings.oled_rotate == 180 ? "180" : "0");
+            if (!rotate_error.empty()) std::fprintf(stderr, "CardSpot: OLED rotation not set: %s\n", rotate_error.c_str());
         }
 
         post("app", "starting:" + port);
