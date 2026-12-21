@@ -215,9 +215,11 @@ Everything lives in `~/.config/cardspot/`:
 
 CardSpot also runs as an ordinary desktop app on Linux and macOS, with the hat and bridge (or any MMDVM modem that shows up as a
 USB serial port) plugged into the computer. It runs the same hotspot code as the Cardputer, with a normal window,
-menus and a Preferences dialog in place of the Cardputer's screen and keys. A macOS version is on the way.
+menus and a Preferences dialog in place of the Cardputer's screen and keys.
 
 ![CardSpot on a Linux desktop](screenshot/cardspot-desktop.png)
+
+![CardSpot on a Mac](screenshot/cardspot-mac.png)
 
 **Install.** Every push builds an amd64 .deb for Ubuntu 24.04 or later, Kubuntu and Debian
 ([build-desktop.yml](.github/workflows/build-desktop.yml)); download it from the run's *Artifacts* section and
