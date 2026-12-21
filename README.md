@@ -161,6 +161,7 @@ A mode's own rows are hidden while it is off.
 | Modem | Auto (the bridge if it is plugged in, else the first USB serial port) or a fixed port. |
 | DMR RX / TX offset | Hat calibration for the DMR frequency, as on Pi-Star. |
 | TX level | Hat transmit level, as on Pi-Star. |
+| OLED | As set on bridge (the default: CardSpot leaves it alone), Normal, or Upside down for a hat mounted the other way up. Sent to the ESP32-S3 bridge each time the hotspot starts (needs bridge firmware with the `rotate` setting; older firmware ignores it). |
 | DMR, P25 | Each mode on or off. |
 | P25 NAC | 3 hex digits (293 by default); your radio's must match. |
 | P25 talkgroup | A reflector to stay linked to, or None. `ENTER` lists the downloaded reflectors: `F` / `X` move, `Z` / `C` page, digits jump to a number, `ENTER` picks. |
