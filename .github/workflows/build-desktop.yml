@@ -1,6 +1,7 @@
 name: Build desktop app
 
-# Builds CardSpot for Linux desktops (the Qt app in desktop/) and keeps the amd64 .deb as a downloadable artifact.
+# Builds CardSpot for desktops (the Qt app in desktop/): an amd64 .deb for Linux and a .dmg for Apple Silicon Macs,
+# each kept as a downloadable artifact.
 
 on:
   push:
@@ -41,3 +42,60 @@ jobs:
           path: build/desktop/*.deb
           if-no-files-found: error
           retention-days: 30
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6, CMake and Ninja
+        run: |
+          brew update --quiet
+          brew install --quiet qt nlohmann-json ninja
+          echo "QT_PREFIX=$(brew --prefix qt)" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
+                -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          cmake --build build/desktop
+          ls -R build/desktop/CardSpot.app/Contents | head -40
+
+      - name: Bundle Qt into the app and sign it (ad hoc)
+        run: |
+          "$QT_PREFIX/bin/macdeployqt" build/desktop/CardSpot.app -always-overwrite
+          codesign --force --deep --sign - build/desktop/CardSpot.app
+          codesign --verify --deep --strict build/desktop/CardSpot.app
+          otool -L build/desktop/CardSpot.app/Contents/MacOS/CardSpot
+
+      - name: Check it starts (demo mode, with a screenshot)
+        run: |
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+          build/desktop/CardSpot.app/Contents/MacOS/CardSpot --demo --snapshot "$RUNNER_TEMP/cardspot-mac.png" --snapshot-after 6 &
+          pid=$!
+          for i in $(seq 1 30); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          kill $pid 2>/dev/null || true
+          ls -l "$RUNNER_TEMP/cardspot-mac.png"
+
+      - name: Make the .dmg
+        run: |
+          mkdir -p dmg && cp -R build/desktop/CardSpot.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname CardSpot -srcfolder dmg -ov -format UDZO CardSpot-0.1.0-arm64.dmg
+
+      - name: Keep the .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardSpot-macOS-arm64-dmg-${{ github.sha }}
+          path: CardSpot-0.1.0-arm64.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardSpot-macOS-screenshot-${{ github.sha }}
+          path: ${{ runner.temp }}/cardspot-mac.png
+          if-no-files-found: ignore
+          retention-days: 7

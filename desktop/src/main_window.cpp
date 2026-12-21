@@ -167,7 +167,11 @@ void MainWindow::build_actions() {
     connect(start_action_, &QAction::triggered, this, &MainWindow::toggle_hotspot);
 
     mode_action_ = new QAction(this);
+#if defined(Q_OS_MACOS)
+    mode_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));   // Cmd+M is Minimise on a Mac
+#else
     mode_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
+#endif
     connect(mode_action_, &QAction::triggered, this, &MainWindow::switch_mode);
 
     // The toolbar's DMR | P25 pair: the mode on air shows pressed in (both, when they share a frequency).
