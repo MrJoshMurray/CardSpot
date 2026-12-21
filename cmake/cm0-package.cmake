@@ -9,7 +9,7 @@ include(GNUInstallDirs)
 set(APP_DISPLAY_NAME "CardSpot" CACHE STRING "Human-readable application name used by launchers and package filename")
 set(APP_DEBIAN_REVISION "1" CACHE STRING "Debian package revision" FORCE)
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
-set(APP_MAINTAINER "Josh Murray <josh@tigerstyle.co.uk>" CACHE STRING "Debian package maintainer")
+set(APP_MAINTAINER "Josh Murray <22678043+MrJoshMurray@users.noreply.github.com>" CACHE STRING "Debian package maintainer")
 set(APP_PACKAGE_DESCRIPTION "DMR, P25 and POCSAG hotspot (MMDVMHost) for Cardputer Zero" CACHE STRING "Debian package summary")
 set(APP_INSTALL_SYSTEMD_SERVICE ON CACHE BOOL "Install a systemd service file for embedded deployments")
 
