@@ -43,6 +43,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <fcntl.h>
@@ -66,6 +67,7 @@ const QString kNamePrefix = QStringLiteral("ESP32-S3-BRIDGE");
 constexpr auto kOpenTimeout = std::chrono::seconds(90);
 constexpr int kFindMs = 10000;   // looking for the bridge before connecting
 constexpr int kConnectMs = 20000;
+constexpr auto kRetryGap = std::chrono::seconds(30);   // between connection attempts
 
 QString id_of(const QBluetoothDeviceInfo& info) {
 #if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
@@ -200,24 +202,10 @@ private:
         connect_to(info);
     }
 
-    void connect_to(const QBluetoothDeviceInfo& info) {
-#if !defined(Q_OS_MACOS) && !defined(Q_OS_IOS)
-        // BlueZ pairs through the desktop's own Bluetooth agent, which asks for the passkey.
-        local_ = new QBluetoothLocalDevice(this);
-        if (local_->pairingStatus(info.address()) == QBluetoothLocalDevice::Unpaired) {
-            shared_->note("Bluetooth: pairing with " + name_.toStdString() + " (enter the bridge's passkey when asked)");
-            connect(local_, &QBluetoothLocalDevice::pairingFinished, this,
-                    [this, info](const QBluetoothAddress&, QBluetoothLocalDevice::Pairing) { open_controller(info); });
-            connect(local_, &QBluetoothLocalDevice::errorOccurred, this, [this, info](QBluetoothLocalDevice::Error) {
-                shared_->note("Bluetooth: pairing didn't finish; trying to connect anyway");
-                open_controller(info);
-            });
-            local_->requestPairing(info.address(), QBluetoothLocalDevice::Paired);
-            return;
-        }
-#endif
-        open_controller(info);
-    }
+    // No pairing call first: on BlueZ, Pair() on a Bluetooth LE peripheral can time out and leave the bridge busy.
+    // The first write is sent with a reply; the bridge refuses it until the link is paired, and the system then
+    // pairs by itself, asking for the passkey through the desktop's own Bluetooth agent (or macOS's dialog).
+    void connect_to(const QBluetoothDeviceInfo& info) { open_controller(info); }
 
     void open_controller(const QBluetoothDeviceInfo& info) {
         if (controller_) return;
@@ -319,7 +307,6 @@ private:
     QString id_;
     QString name_;
     QBluetoothDeviceDiscoveryAgent* agent_{nullptr};
-    QBluetoothLocalDevice* local_{nullptr};
     QLowEnergyController* controller_{nullptr};
     QLowEnergyService* service_{nullptr};
     QLowEnergyCharacteristic rx_;
@@ -390,6 +377,10 @@ public:
 
     bool open() override {
         close();
+        // MMDVMHost retries every few seconds; give the radio link (and any pairing in progress) time to settle.
+        while (std::chrono::steady_clock::now() < next_try_ && !MMDVMHostStopRequested())
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        next_try_ = std::chrono::steady_clock::now() + kRetryGap;
         shared_ = std::make_shared<Shared>();
         QString name = device_name(id_);
         name_ = (name.isEmpty() ? id_ : name).toStdString();
@@ -423,6 +414,11 @@ public:
             while (shared_->state == Shared::State::Opening && std::chrono::steady_clock::now() < deadline
                    && !MMDVMHostStopRequested()) {
                 shared_->changed.wait_for(lock, std::chrono::milliseconds(250));
+                if (!shared_->notes.empty()) {   // show progress (looking, pairing, connected) as it happens
+                    lock.unlock();
+                    write_notes();
+                    lock.lock();
+                }
             }
             state = shared_->state;
             problem = shared_->problem;
@@ -516,6 +512,7 @@ private:
     std::shared_ptr<Shared> shared_;
     std::shared_ptr<QPointer<Link>> link_;
     bool reported_{false};
+    std::chrono::steady_clock::time_point next_try_{};
 };
 
 // A QSettings per use: the host thread reads names too, and one QSettings must not be shared between threads.
