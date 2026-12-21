@@ -179,7 +179,7 @@ the radio's speaker.
 
 The hotspot already unpacks every frame to correct bit errors (Golay FEC) before transmitting it. CardSpot adds one
 step while each frame is unpacked: it reads the gain number to measure how loud each caller is, then rewrites it to pull
-everyone towards a common level. Loud stations come down by up to 24 dB and quiet ones go up by up to 6 dB. The change
+everyone towards a common level. Loud stations come down by up to 36 dB and quiet ones go up by up to 6 dB. The change
 is eased in over about half a second so you don't hear a jump. It then puts the FEC back and sends the frame on as
 normal.
 

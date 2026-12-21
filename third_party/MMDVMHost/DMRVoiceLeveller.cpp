@@ -45,7 +45,7 @@ const float TARGET_LEVEL  = 5.5F;    // speech level to aim for: the quieter end
 const float STRENGTH      = 1.2F;    // the encoder's gamma rises a little slower than the
                                      // audio does (about 7.2 dB per unit), so correct a bit more
 const float MAX_BOOST     = 1.0F;    // +6 dB at most for quiet callers
-const float MAX_CUT       = 4.0F;    // -24 dB at most for loud callers
+const float MAX_CUT       = 6.0F;    // -36 dB at most for loud callers (shouters reach level 11)
 const float PEAK_CEILING  = 10.0F;   // a boost never takes a frame above this (about where clean,
                                      // loud speech peaks), so boosted callers don't clip in the radio
 const float SPEECH_FLOOR  = 4.0F;    // below this a frame is background, not speech
