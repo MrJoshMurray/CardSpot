@@ -20,7 +20,7 @@ class HeardModel : public QAbstractTableModel {
     Q_OBJECT
 public:
     enum class Kind { Calls, Pages };
-    enum CallColumn { Time, Callsign, Country, Target, Slot, Source, Duration, Ber, Loss, CallColumnCount };
+    enum CallColumn { Time, Callsign, Name, Country, Target, Slot, Source, Duration, Ber, Loss, CallColumnCount };
     enum PageColumn { PageTime, Ric, Message, PageColumnCount };
     static constexpr int kMaxRows = 1000;
 

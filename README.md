@@ -109,8 +109,9 @@ in and how many pages it has sent. DAPNET's own time and news pages are sent but
 ## The Status page
 
 The call panel shows who is talking: their callsign, their country (or UK nation, or Crown dependency) and its flag,
-worked out from the callsign's prefix, then the talkgroup, slot or mode, and whether the call came from the network or
-your radio. Below it are the last few calls and pages heard. A caller whose ID isn't in the ID list shows as a number.
+worked out from the callsign's prefix, then their first name (from the ID list, when it has one), the talkgroup, slot
+or mode, and whether the call came from the network or your radio. Below it are the last few calls and pages heard,
+with the caller's name. A caller whose ID isn't in the ID list shows as a number.
 
 Network calls under 2 seconds (someone keying up to test) aren't shown and don't wake the screen. The Log page and the
 OLED still show them.

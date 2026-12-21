@@ -694,6 +694,7 @@ void Engine::apply_json(const std::string& text) {
             call.src_id = static_cast<uint32_t>(p25.value("src_id", 0));
             call.src = p25.value("src_info", "");
             if (call.src.empty()) call.src = std::to_string(call.src_id);
+            call.name = p25.value("src_name", "");
             call.group = p25.value("group", "yes") == "yes";
             call.dst_id = static_cast<uint32_t>(p25.value("dst_id", 0));
             call.started = std::chrono::steady_clock::now();
@@ -722,6 +723,7 @@ void Engine::apply_json(const std::string& text) {
         call.src_id = static_cast<uint32_t>(dmr.value("src_id", 0));
         call.src = dmr.value("src_info", "");
         if (call.src.empty()) call.src = std::to_string(call.src_id);
+        call.name = dmr.value("src_name", "");
         call.group = dmr.value("group", "yes") == "yes";
         call.dst_id = static_cast<uint32_t>(dmr.value("dst_id", 0));
         call.started = std::chrono::steady_clock::now();
@@ -844,11 +846,11 @@ void Engine::demo_tick() {
             return std::chrono::system_clock::now() - std::chrono::minutes(minutes);
         };
         status_.heard.clear();
-        const struct { const char* src; uint32_t id; uint32_t tg; bool net; float dur; float ber; int ago; } heard[] = {
-            {"M0XYZ", 2340001, 2350, true, 12.4f, 0.0f, 1},
-            {"2E0ABC", 2340002, 2350, false, 6.2f, 0.4f, 3},
-            {"G4DEF", 2340003, 91, true, 41.0f, 0.0f, 7},
-            {"MW0GHI", 2340004, 2355, true, 8.8f, 0.0f, 15},
+        const struct { const char* src; const char* name; uint32_t id; uint32_t tg; bool net; float dur; float ber; int ago; } heard[] = {
+            {"M0XYZ", "Dave", 2340001, 2350, true, 12.4f, 0.0f, 1},
+            {"2E0ABC", "Sarah", 2340002, 2350, false, 6.2f, 0.4f, 3},
+            {"G4DEF", "Peter", 2340003, 91, true, 41.0f, 0.0f, 7},
+            {"MW0GHI", "Rhys", 2340004, 2355, true, 8.8f, 0.0f, 15},
         };
         status_.p25_running = true;
         status_.p25_link = "TG 10200";
@@ -860,6 +862,7 @@ void Engine::demo_tick() {
             Call call;
             call.slot = 2;
             call.src = entry.src;
+            call.name = entry.name;
             call.src_id = entry.id;
             call.dst_id = entry.tg;
             call.network = entry.net;
@@ -871,6 +874,7 @@ void Engine::demo_tick() {
         Call p25;
         p25.p25 = true;
         p25.src = "2E0DEF";
+        p25.name = "Ian";
         p25.src_id = 2340006;
         p25.dst_id = 10200;
         p25.network = true;
@@ -888,6 +892,7 @@ void Engine::demo_tick() {
         live.slot = 2;
         live.network = true;
         live.src = "GM4JKL";
+        live.name = "Alasdair";
         live.src_id = 2340005;
         live.dst_id = 2350;
         live.started = now - std::chrono::seconds(4);

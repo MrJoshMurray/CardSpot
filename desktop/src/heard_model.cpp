@@ -95,6 +95,7 @@ QVariant HeardModel::data(const QModelIndex& index, int role) const {
             switch (column) {
                 case Time: return QLocale().toString(row.ended.time(), QStringLiteral("HH:mm:ss"));
                 case Callsign: return QString::fromStdString(call.src);
+                case Name: return QString::fromStdString(call.name);
                 case Country: return country_name(call.src);
                 case Target: return call_target(call);
                 case Slot: return call_slot(call);
@@ -143,8 +144,8 @@ QVariant HeardModel::headerData(int section, Qt::Orientation orientation, int ro
         return section < PageColumnCount ? tr(kTitles[section]) : QVariant();
     }
     static const char* const kTitles[CallColumnCount] = {
-        QT_TR_NOOP("Time"), QT_TR_NOOP("Callsign"), QT_TR_NOOP("Country"), QT_TR_NOOP("Target"), QT_TR_NOOP("Slot"),
-        QT_TR_NOOP("Source"), QT_TR_NOOP("Duration"), QT_TR_NOOP("BER"), QT_TR_NOOP("Loss")};
+        QT_TR_NOOP("Time"), QT_TR_NOOP("Callsign"), QT_TR_NOOP("Name"), QT_TR_NOOP("Country"), QT_TR_NOOP("Target"),
+        QT_TR_NOOP("Slot"), QT_TR_NOOP("Source"), QT_TR_NOOP("Duration"), QT_TR_NOOP("BER"), QT_TR_NOOP("Loss")};
     return section < CallColumnCount ? tr(kTitles[section]) : QVariant();
 }
 

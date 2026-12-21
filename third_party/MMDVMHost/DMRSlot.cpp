@@ -2830,6 +2830,15 @@ void CDMRSlot::writeJSON(nlohmann::json& json, const char* source, const char* a
 	json["group"]     = grp ? "yes" : "no";
 
 	json["src_info"] = srcInfo;
+
+	// CardSpot: the caller's first name from the ID file, to show beside the callsign.
+	if (m_lookup != nullptr) {
+		CUserDBentry entry;
+		m_lookup->findWithName(srcId, &entry);
+		const std::string name = entry.get(keyFIRST_NAME);
+		if (!name.empty())
+			json["src_name"] = name;
+	}
 }
 
 #endif

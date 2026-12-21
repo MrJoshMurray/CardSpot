@@ -154,7 +154,28 @@ void StatusScreen::build_content(lv_obj_t* content) {
         const int32_t y = 65 + row * 14;
         auto* src = ui_label(content, dark, small_bold, 10, y, 82);
         lv_label_bind_text(src, vm.heard_src_subject(row), nullptr);
-        auto* info = ui_label(content, dark, small, 94, y, 168);
+        // The caller's flag, between the callsign and the rest.
+        auto* flag = lv_image_create(content);
+        lv_obj_set_pos(flag, 94, y + 2);
+        lv_obj_add_flag(flag, LV_OBJ_FLAG_HIDDEN);
+        reactive::observe_obj(flag, vm.heard_flag_subject(row), [](lv_observer_t* observer, lv_subject_t* subject) {
+            auto* image = static_cast<lv_obj_t*>(lv_observer_get_target(observer));
+            auto* assets = static_cast<app::AssetManager*>(lv_observer_get_user_data(observer));
+            const char* code = lv_subject_get_string(subject);
+            const char* previous = lv_subject_get_previous_string(subject);
+            if (previous && std::strcmp(code, previous) == 0 && lv_image_get_src(image)) {
+                return;   // the same flag: keep the decoded image
+            }
+            const auto path = code[0] ? assets->resolve(std::string("images/flags/") + code + ".png")
+                                      : std::filesystem::path();
+            if (path.empty()) {
+                lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_image_set_src(image, ("A:" + path.string()).c_str());
+                lv_obj_remove_flag(image, LV_OBJ_FLAG_HIDDEN);
+            }
+        }, &assets());
+        auto* info = ui_label(content, dark, small, 114, y, 148);
         lv_label_bind_text(info, vm.heard_info_subject(row), nullptr);
         ui_dim(info, dark);
         auto* when = ui_label(content, dark, small, 262, y, 50);
