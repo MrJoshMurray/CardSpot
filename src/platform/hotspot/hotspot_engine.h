@@ -50,6 +50,7 @@ struct Call {
     bool network{false};          // false: heard on RF (your radio)
     uint32_t src_id{0};
     std::string src;              // callsign from the ID file, or the ID
+    std::string name;             // the caller's first name from the ID file, or ""
     bool group{true};
     uint32_t dst_id{0};
     float duration_s{0.0f};

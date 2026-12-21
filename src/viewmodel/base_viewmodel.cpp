@@ -335,7 +335,8 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
         const auto country = model::callsign_country(call.src);
         call_country_subject_.set(country.name ? country.name : "");
         call_flag_subject_.set(country.flag ? country.flag : "");
-        const std::string sub = destination(call) + "   " + (call.p25 ? std::string("P25") : "TS" + std::to_string(call.slot))
+        // The caller's first name from the ID file leads the line, just under their callsign.
+        const std::string sub = (call.name.empty() ? std::string() : call.name + "   ") + destination(call) + "   " + (call.p25 ? std::string("P25") : "TS" + std::to_string(call.slot))
                               + "   " + (call.network ? "Network" : "Your radio");
         call_sub_subject_.set(sub.c_str());
         const int seconds = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(
@@ -388,8 +389,11 @@ void BaseViewModel::update_status(const hotspot::Status& status, bool running) {
                 continue;
             }
             heard_src_subjects_[row].set(call.src.c_str());
-            char info[40];
-            std::snprintf(info, sizeof(info), "%s  %.0fs%s%s", destination(call).c_str(), call.duration_s,
+            // The caller's first name, cut short so the rest of the row still fits.
+            std::string name = call.name.substr(0, 10);
+            if (!name.empty()) name += "  ";
+            char info[64];
+            std::snprintf(info, sizeof(info), "%s%s  %.0fs%s%s", name.c_str(), destination(call).c_str(), call.duration_s,
                           call.p25 ? "  P25" : "", call.network ? "" : "  RF");
             heard_info_subjects_[row].set(info);
             heard_when_subjects_[row].set(ago_text(call.ended).c_str());

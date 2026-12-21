@@ -30,6 +30,7 @@ protected:
 
 private:
     QLabel* callsign_;
+    QLabel* name_;
     QLabel* flag_;
     QLabel* country_;
     QLabel* timer_;

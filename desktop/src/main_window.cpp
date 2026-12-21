@@ -186,7 +186,7 @@ MainWindow::MainWindow(bool demo, QWidget* parent) : QMainWindow(parent) {
     build_status_bar();
 
     QSettings window_state;
-    if (!restoreGeometry(window_state.value(QStringLiteral("window/geometry")).toByteArray())) resize(900, 620);
+    if (!restoreGeometry(window_state.value(QStringLiteral("window/geometry")).toByteArray())) resize(1000, 620);
     restoreState(window_state.value(QStringLiteral("window/state")).toByteArray());
 
     timer_ = new QTimer(this);
@@ -337,6 +337,7 @@ void MainWindow::build_central() {
     const int digit = heard_view_->fontMetrics().horizontalAdvance(QLatin1Char('0'));
     heard_view_->setColumnWidth(HeardModel::Time, digit * 9);
     heard_view_->setColumnWidth(HeardModel::Callsign, digit * 12);
+    heard_view_->setColumnWidth(HeardModel::Name, digit * 10);
     heard_view_->setColumnWidth(HeardModel::Country, digit * 12);
     heard_view_->setColumnWidth(HeardModel::Target, digit * 10);
     heard_view_->setColumnWidth(HeardModel::Slot, digit * 5);

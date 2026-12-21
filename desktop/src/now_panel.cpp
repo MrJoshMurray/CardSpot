@@ -42,6 +42,13 @@ NowPanel::NowPanel(QWidget* parent) : QFrame(parent) {
     callsign_->setFont(big);
     callsign_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
+    // The caller's first name from the ID file, beside the callsign.
+    name_ = new QLabel(this);
+    QFont name_font = name_->font();
+    name_font.setPointSizeF(name_font.pointSizeF() * 1.6);
+    name_->setFont(name_font);
+    name_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
     flag_ = new QLabel(this);
     country_ = new QLabel(this);
     QFont medium = country_->font();
@@ -63,6 +70,7 @@ NowPanel::NowPanel(QWidget* parent) : QFrame(parent) {
     auto* top = new QHBoxLayout;
     top->setSpacing(10);
     top->addWidget(callsign_);
+    top->addWidget(name_);
     top->addSpacing(6);
     top->addWidget(flag_);
     top->addWidget(country_);
@@ -82,6 +90,7 @@ void NowPanel::show_call(const hotspot::Call* call, const QString& idle_title, c
     if (!call) {
         callsign_->setText(idle_title);
         callsign_->setForegroundRole(QPalette::PlaceholderText);
+        name_->clear();
         flag_->clear();
         flag_->hide();
         country_->clear();
@@ -94,6 +103,7 @@ void NowPanel::show_call(const hotspot::Call* call, const QString& idle_title, c
 
     callsign_->setText(QString::fromStdString(call->src));
     callsign_->setForegroundRole(QPalette::WindowText);
+    name_->setText(QString::fromStdString(call->name));
     const QIcon flag = flag_icon(call->src);
     if (flag.isNull()) {
         flag_->hide();
