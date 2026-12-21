@@ -279,9 +279,15 @@ bool SettingsForm::adjust(int direction) {
         case NormaliseGain:
             s.normalise_gain = !s.normalise_gain;
             break;
-        case OledRotate:
-            s.oled_rotate = !s.oled_rotate;
+        case OledRotate: {
+            static constexpr int kChoices[] = {-1, 0, 180};   // leave the bridge's setting, normal, upside down
+            int index = 0;
+            for (int i = 0; i < 3; ++i) {
+                if (kChoices[i] == s.oled_rotate) index = i;
+            }
+            s.oled_rotate = kChoices[(index + direction + 3) % 3];
             break;
+        }
         case P25Enabled:
             s.p25_enabled = !s.p25_enabled;
             break;
@@ -624,7 +630,9 @@ std::string SettingsForm::value(int row) const {
         case TxLevel: return std::to_string(s.tx_level) + "%";
         case DmrEnabled: return s.dmr_enabled ? "On" : "Off";
         case NormaliseGain: return s.normalise_gain ? "On" : "Off";
-        case OledRotate: return s.oled_rotate ? "Upside down" : "Normal";
+        case OledRotate:
+            if (s.oled_rotate < 0) return "As set on bridge";
+            return s.oled_rotate == 180 ? "Upside down" : "Normal";
         case P25Enabled: return s.p25_enabled ? "On" : "Off";
         case P25Nac: {
             char text[8];

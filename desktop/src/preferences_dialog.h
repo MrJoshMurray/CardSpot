@@ -85,7 +85,7 @@ private:
     QSpinBox* tx_offset_{nullptr};
     QSlider* tx_level_{nullptr};
     QLabel* tx_level_value_{nullptr};
-    QCheckBox* oled_rotate_{nullptr};
+    QComboBox* oled_rotate_{nullptr};
 };
 
 } // namespace desktop
