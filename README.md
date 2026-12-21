@@ -234,8 +234,9 @@ Automatic finds; settings live in
 that switching mode is Cmd+Shift+M (Cmd+M minimises the window).
 
 **Bluetooth.** Marrold's bridge also offers the modem over Bluetooth LE, so the hotspot needn't be plugged in. In
-**Preferences → Modem**, click **Bluetooth…**, pick `ESP32-S3-BRIDGE-xxxx` from the list and click **Use**. The first
-time, your computer asks for the bridge's passkey: `123456` unless it has been changed. The bridge then appears in the
+**Preferences → Modem**, click **Bluetooth…**, pick `ESP32-S3-BRIDGE-xxxx` from the list and click **Use**. On Linux, pair
+the bridge first in **System Settings → Bluetooth** (passkey `123456` unless it has been changed); a Mac asks
+for the passkey itself the first time. The bridge then appears in the
 Port list as *Bluetooth: ESP32-S3-BRIDGE-xxxx*, and CardSpot reconnects by itself if the link drops. On Linux this
 needs BlueZ (the `bluez` package, which desktops install anyway); a Mac asks once whether CardSpot may use Bluetooth.
 

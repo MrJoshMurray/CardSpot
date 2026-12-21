@@ -67,6 +67,8 @@ const QString kNamePrefix = QStringLiteral("ESP32-S3-BRIDGE");
 constexpr auto kOpenTimeout = std::chrono::seconds(90);
 constexpr int kFindMs = 10000;   // looking for the bridge before connecting
 constexpr int kConnectMs = 20000;
+const std::string kPairFirst =
+    "not paired: pair it in System Settings \u2192 Bluetooth (passkey 123456 unless changed), then start again";
 constexpr auto kRetryGap = std::chrono::seconds(30);   // between connection attempts
 
 QString id_of(const QBluetoothDeviceInfo& info) {
@@ -294,14 +296,24 @@ private:
     void failed(const std::string& why) {
         if (done_) return;
         done_ = true;
-        shared_->set(Shared::State::Failed, name_.toStdString() + ": " + why);
+        shared_->set(Shared::State::Failed, name_.toStdString() + ": " + (unpaired() ? kPairFirst : why));
+    }
+
+    // Linux: the bridge drops a link that isn't paired, and BlueZ doesn't always ask for the passkey by itself.
+    bool unpaired() const {
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
+        return false;   // macOS asks for the passkey itself, and doesn't say whether a device is paired
+#else
+        const QBluetoothAddress address(id_);
+        return !address.isNull() && QBluetoothLocalDevice().pairingStatus(address) == QBluetoothLocalDevice::Unpaired;
+#endif
     }
 
     void lost() {
         if (done_) return;
         done_ = true;
         if (ready_) shared_->set(Shared::State::Lost, "Lost the link to " + name_.toStdString() + ": reconnecting");
-        else shared_->set(Shared::State::Failed, name_.toStdString() + ": disconnected while connecting");
+        else shared_->set(Shared::State::Failed, name_.toStdString() + ": " + (unpaired() ? kPairFirst : "disconnected while connecting"));
     }
 
     QString id_;
