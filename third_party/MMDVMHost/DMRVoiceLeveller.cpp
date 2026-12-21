@@ -126,12 +126,7 @@ m_level(TARGET_LEVEL),
 m_offset(0.0F),
 m_speechFrames(0U),
 m_srcId(0U),
-m_known(),
-m_spectrum(),
-m_overGamma(0.0),
-m_overWeighted(0.0),
-m_overFlat(0.0),
-m_overFrames(0U)
+m_known()
 {
 }
 
@@ -143,11 +138,6 @@ void CDMRVoiceLeveller::start(unsigned int srcId)
 	m_offset       = 0.0F;
 	m_speechFrames = 0U;
 	m_srcId        = srcId;
-	m_spectrum.reset();
-	m_overGamma    = 0.0;
-	m_overWeighted = 0.0;
-	m_overFlat     = 0.0;
-	m_overFrames   = 0U;
 
 	auto it = m_known.find(srcId);
 	if (it != m_known.end()) {
@@ -180,26 +170,6 @@ float CDMRVoiceLeveller::getLevel() const
 float CDMRVoiceLeveller::getOffsetDB() const
 {
 	return m_offset * 6.0206F;
-}
-
-float CDMRVoiceLeveller::getOverGamma() const
-{
-	return m_overFrames > 0U ? float(m_overGamma / m_overFrames) : 0.0F;
-}
-
-float CDMRVoiceLeveller::getOverWeightedDB() const
-{
-	return m_overFrames > 0U ? float(m_overWeighted / m_overFrames) : 0.0F;
-}
-
-float CDMRVoiceLeveller::getOverFlatDB() const
-{
-	return m_overFrames > 0U ? float(m_overFlat / m_overFrames) : 0.0F;
-}
-
-unsigned int CDMRVoiceLeveller::getOverFrames() const
-{
-	return m_overFrames;
 }
 
 void CDMRVoiceLeveller::process(unsigned char* burst, bool apply)
@@ -237,10 +207,6 @@ void CDMRVoiceLeveller::processFrame(unsigned int& a, unsigned int& b, unsigned 
 	if (b0 >= 120U && b0 != 124U && b0 != 125U)
 		return;
 
-	// Read the frame's spectral shape from the stream as received (log only).
-	unsigned int dataB = CGolay24128::decode23127(b ^ prng(dataA));
-	bool spectral = m_spectrum.decode(dataA, dataB, c);
-
 	unsigned int b2 = ((dataA & 0x0FU) << 1) | ((c >> 12) & 0x01U);
 	m_origGamma = DG[b2] + 0.5F * m_origGamma;
 
@@ -253,13 +219,6 @@ void CDMRVoiceLeveller::processFrame(unsigned int& a, unsigned int& b, unsigned 
 	// Track the caller's speech level: a plain average to begin with, then a
 	// slow running average.
 	if (m_origGamma > SPEECH_FLOOR) {
-		if (spectral) {
-			m_overGamma    += m_origGamma;
-			m_overWeighted += m_spectrum.getWeightedDB();
-			m_overFlat     += m_spectrum.getFlatDB();
-			m_overFrames++;
-		}
-
 		m_speechFrames++;
 		if (m_speechFrames == 1U)
 			m_level = m_origGamma;
@@ -304,6 +263,8 @@ void CDMRVoiceLeveller::processFrame(unsigned int& a, unsigned int& b, unsigned 
 
 	if (best == b2)
 		return;
+
+	unsigned int dataB = CGolay24128::decode23127(b ^ prng(dataA));
 
 	unsigned int newA = (dataA & 0xFF0U) | (best >> 1);
 	a = CGolay24128::encode24128(newA);
