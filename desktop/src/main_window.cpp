@@ -170,6 +170,16 @@ void MainWindow::build_actions() {
     mode_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
     connect(mode_action_, &QAction::triggered, this, &MainWindow::switch_mode);
 
+    // The toolbar's DMR | P25 pair: the mode on air shows pressed in (both, when they share a frequency).
+    dmr_action_ = new QAction(QStringLiteral("DMR"), this);
+    p25_action_ = new QAction(QStringLiteral("P25"), this);
+    dmr_action_->setCheckable(true);
+    p25_action_->setCheckable(true);
+    dmr_action_->setToolTip(tr("Put DMR on air"));
+    p25_action_->setToolTip(tr("Put P25 on air"));
+    connect(dmr_action_, &QAction::triggered, this, [this] { set_mode(false); });
+    connect(p25_action_, &QAction::triggered, this, [this] { set_mode(true); });
+
     preferences_action_ = new QAction(tr("&Preferences\u2026"), this);
     preferences_action_->setShortcut(QKeySequence::Preferences);
     if (preferences_action_->shortcut().isEmpty()) preferences_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
@@ -242,7 +252,12 @@ void MainWindow::build_toolbar() {
     toolbar->setMovable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toolbar->addAction(start_action_);
-    toolbar->addAction(mode_action_);
+    toolbar->addSeparator();
+    auto* mode_label = new QLabel(tr("Mode:"), toolbar);
+    mode_label->setContentsMargins(6, 0, 4, 0);
+    toolbar->addWidget(mode_label);
+    toolbar->addAction(dmr_action_);
+    toolbar->addAction(p25_action_);
     toolbar->addSeparator();
     toolbar->addAction(preferences_action_);
 }
@@ -383,7 +398,21 @@ void MainWindow::toggle_hotspot() {
 }
 
 void MainWindow::switch_mode() {
-    const std::string mode = hotspot::swap_voice_mode(settings_);
+    mode_changed(hotspot::swap_voice_mode(settings_));
+}
+
+void MainWindow::set_mode(bool p25) {
+    if (settings_.p25_enabled == p25 && settings_.dmr_enabled == !p25) {
+        refresh(true);   // already on: keep the button pressed in
+        return;
+    }
+    settings_.dmr_enabled = !p25;
+    settings_.p25_enabled = p25;
+    mode_changed(p25 ? "P25" : "DMR");
+}
+
+// After DMR or P25 is switched on (each on its own frequency): save, and restart the hotspot if it is running.
+void MainWindow::mode_changed(const std::string& mode) {
     save_settings();
     if (engine_.started()) start_hotspot();
     const std::string problem = hotspot::validate(settings_);
@@ -471,6 +500,8 @@ void MainWindow::refresh(bool full) {
     const bool dmr_only = settings_.dmr_enabled && !settings_.p25_enabled;
     mode_action_->setText(dmr_only ? tr("Switch to &P25") : tr("Switch to &DMR"));
     mode_action_->setToolTip(tr("Swap between DMR and P25, each on its own frequency"));
+    dmr_action_->setChecked(settings_.dmr_enabled);
+    p25_action_->setChecked(settings_.p25_enabled);
 
     refresh_lights();
     refresh_info();

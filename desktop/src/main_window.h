@@ -49,6 +49,8 @@ private:
     void start_hotspot();
     void toggle_hotspot();
     void switch_mode();
+    void set_mode(bool p25);
+    void mode_changed(const std::string& mode);
     void open_preferences();
     void save_settings();
     void about();
@@ -78,6 +80,8 @@ private:
 
     QAction* start_action_{nullptr};
     QAction* mode_action_{nullptr};
+    QAction* dmr_action_{nullptr};
+    QAction* p25_action_{nullptr};
     QAction* preferences_action_{nullptr};
     QAction* quit_action_{nullptr};
     QAction* clear_action_{nullptr};
