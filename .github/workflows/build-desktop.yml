@@ -65,6 +65,15 @@ jobs:
       - name: Bundle Qt into the app and sign it (ad hoc)
         run: |
           "$QT_PREFIX/bin/macdeployqt" build/desktop/CardSpot.app -always-overwrite -libpath="$QT_PREFIX/lib" -libpath="$(brew --prefix)/lib"
+          # Homebrew's Qt drags in plugins CardSpot never uses (PDF, SVG, WebP,
+          # virtual keyboard) whose libraries macdeployqt can't resolve; drop them.
+          cd build/desktop/CardSpot.app/Contents/PlugIns
+          rm -f imageformats/libqpdf.dylib imageformats/libqsvg.dylib imageformats/libqwebp.dylib \
+                iconengines/libqsvgicon.dylib platforminputcontexts/libqtvirtualkeyboardplugin.dylib
+          rm -rf virtualkeyboard
+          find . -type d -empty -delete
+          ls -R .
+          cd -
           codesign --force --deep --sign - build/desktop/CardSpot.app
           codesign --verify --deep --strict build/desktop/CardSpot.app
           otool -L build/desktop/CardSpot.app/Contents/MacOS/CardSpot
