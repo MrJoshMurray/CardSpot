@@ -5,7 +5,9 @@
  */
 
 #include "app_paths.h"
+#ifdef CARDSPOT_BLUETOOTH
 #include "ble_modem.h"
+#endif
 #include "mac_activity.h"
 #include "main_window.h"
 
@@ -38,7 +40,9 @@ int main(int argc, char** argv) {
     QApplication::setApplicationVersion(QStringLiteral(CARDSPOT_VERSION));
     QApplication::setDesktopFileName(QStringLiteral("cardspot-desktop"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/cardspot.png")));
+#ifdef CARDSPOT_BLUETOOTH
     ble::register_port();   // "ble:..." modem settings: the bridge over Bluetooth LE
+#endif
 
     // A classic sans serif rather than the desktop's own: Helvetica on a Mac, Arial (or Liberation Sans, which has
     // the same shapes and widths) on Linux. The desktop's size is kept.
