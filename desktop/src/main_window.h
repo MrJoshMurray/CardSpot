@@ -87,7 +87,7 @@ private:
     QAction* clear_action_{nullptr};
 
     NowPanel* now_{nullptr};
-    QLabel* info_[6]{};
+    QLabel* info_[7]{};
     QTabWidget* tabs_{nullptr};
     HeardModel* heard_{nullptr};
     HeardModel* pages_{nullptr};

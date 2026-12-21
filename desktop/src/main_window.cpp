@@ -50,7 +50,7 @@ namespace {
 
 const char* const kProjectUrl = "https://github.com/MrJoshMurray/CardSpot";
 
-enum InfoRow { InfoModem, InfoFirmware, InfoLogin, InfoDmr, InfoP25, InfoDapnet, InfoRowCount };
+enum InfoRow { InfoModem, InfoFirmware, InfoLogin, InfoFrequency, InfoDmr, InfoP25, InfoDapnet, InfoRowCount };
 
 QIcon themed_icon(const char* name, QStyle::StandardPixmap fallback, const QWidget* widget) {
     return QIcon::fromTheme(QString::fromLatin1(name), widget->style()->standardIcon(fallback));
@@ -334,7 +334,7 @@ void MainWindow::build_central() {
     heading->setFont(heading_font);
     grid->addWidget(heading, 0, 0, 1, 2);
     const char* const titles[InfoRowCount] = {QT_TR_NOOP("Modem"), QT_TR_NOOP("Firmware"), QT_TR_NOOP("Login"),
-                                              QT_TR_NOOP("DMR"), QT_TR_NOOP("P25"), QT_TR_NOOP("DAPNET")};
+                                              QT_TR_NOOP("Frequency"), QT_TR_NOOP("DMR"), QT_TR_NOOP("P25"), QT_TR_NOOP("DAPNET")};
     for (int i = 0; i < InfoRowCount; ++i) {
         auto* title = new QLabel(tr(titles[i]), box);
         title->setForegroundRole(QPalette::PlaceholderText);
@@ -613,6 +613,15 @@ void MainWindow::refresh_info() {
     QString login = s.dmr_id ? QString::number(hotspot::login_id(s)) : tr("not set");
     if (!s.callsign.empty()) login = QString::fromStdString(s.callsign) + QStringLiteral("  ") + login;
     info_[InfoLogin]->setText(login);
+
+    // What the modem is on now: P25's own frequency when P25 has one and DMR is off.
+    const auto radio = hotspot::active_radio(s);
+    QString frequency = s.duplex ? tr("RX %1\nTX %2, duplex").arg(mhz(radio.rx_hz), mhz(radio.tx_hz))
+                                 : tr("%1, simplex").arg(mhz(radio.rx_hz));
+    if (radio.rx_offset_hz || radio.tx_offset_hz) {
+        frequency += tr("\nOffsets RX %1 Hz, TX %2 Hz").arg(radio.rx_offset_hz).arg(radio.tx_offset_hz);
+    }
+    info_[InfoFrequency]->setText(frequency);
 
     QString net = tr("Off");
     switch (status.net) {
