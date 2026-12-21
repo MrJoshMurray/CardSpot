@@ -219,6 +219,8 @@ menus and a Preferences dialog in place of the Cardputer's screen and keys.
 
 ![CardSpot on a Linux desktop](screenshot/cardspot-desktop.png)
 
+![CardSpot on a Mac](screenshot/cardspot-mac.png)
+
 **Install.** Every push builds an amd64 .deb for Ubuntu 24.04 or later, Kubuntu and Debian
 ([build-desktop.yml](.github/workflows/build-desktop.yml)); download it from the run's *Artifacts* section and
 install it with `sudo apt install ./cardspot-desktop_*.deb`. It adds CardSpot to the applications menu and installs
