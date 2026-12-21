@@ -168,7 +168,6 @@ void MainWindow::build_actions() {
 
     mode_action_ = new QAction(this);
     mode_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
-    mode_action_->setIcon(themed_icon("view-refresh", QStyle::SP_BrowserReload, this));
     connect(mode_action_, &QAction::triggered, this, &MainWindow::switch_mode);
 
     preferences_action_ = new QAction(tr("&Preferences\u2026"), this);
