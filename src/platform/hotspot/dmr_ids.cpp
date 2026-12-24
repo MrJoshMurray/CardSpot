@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 
 #ifndef CARDSPOT_VERSION
-#define CARDSPOT_VERSION "0.1.0"
+#define CARDSPOT_VERSION "0.2.0"
 #endif
 
 namespace hotspot {

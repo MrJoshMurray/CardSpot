@@ -1,7 +1,7 @@
 {
   "app_name": "CardSpot",
   "package_name": "cardspot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DMR, P25 and POCSAG hotspot for Cardputer Zero: G4KLX MMDVMHost, P25Gateway and DAPNETGateway with an MMDVM_HS hat over USB.",
   "store": {
     "summary": "A DMR, P25 and DAPNET paging hotspot for your Cardputer Zero.",
