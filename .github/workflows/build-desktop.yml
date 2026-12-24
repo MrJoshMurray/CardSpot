@@ -95,13 +95,13 @@ jobs:
       - name: Make the .dmg
         run: |
           mkdir -p dmg && cp -R build/desktop/CardSpot.app dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname CardSpot -srcfolder dmg -ov -format UDZO CardSpot-0.1.0-arm64.dmg
+          hdiutil create -volname CardSpot -srcfolder dmg -ov -format UDZO CardSpot-0.2.0-arm64.dmg
 
       - name: Keep the .dmg
         uses: actions/upload-artifact@v4
         with:
           name: CardSpot-macOS-arm64-dmg-${{ github.sha }}
-          path: CardSpot-0.1.0-arm64.dmg
+          path: CardSpot-0.2.0-arm64.dmg
           if-no-files-found: error
           retention-days: 30
 
